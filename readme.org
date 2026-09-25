@@ -314,6 +314,8 @@ These notes are *preserved* on every update, from either command.
   become inaccurate, or duplicate the index of a fetched row; the
   fetched row's index is the accurate one.
 - Video metadata (title, date, duration) is refreshed on every update.
+- The table is realigned (=org-table-align=) after every update, so
+  columns stay sized to their contents.
 
 * Table Format
 
@@ -323,7 +325,7 @@ These notes are *preserved* on every update, from either command.
 | 2      | Manual note column 1                             | =watched=                 |
 | 3      | Manual note column 2                             | =important=               |
 | 4      | Video duration                                   | =7:13=, =1:23:45=         |
-| 5      | Publication date (ISO format)                    | =2024-01-15=              |
+| 5      | Date the video was published (ISO format)        | =2024-01-15=              |
 | 6      | Video URL (org link with video ID as label)      | =[[https://...][abc123]]= |
 | 7      | Video title                                      | =Video Title Here=        |
 

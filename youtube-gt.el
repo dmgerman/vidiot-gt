@@ -315,7 +315,14 @@ HANDLE should be in the format @username."
          (raw-title (cdr (assoc 'title snippet)))
          ;; Replace | with : to avoid breaking org table formatting
          (title (replace-regexp-in-string "|" ":" raw-title))
-         (published (cdr (assoc 'publishedAt snippet)))
+         ;; `contentDetails.videoPublishedAt' is when the video itself
+         ;; was published.  `snippet.publishedAt' is when it was added
+         ;; to this playlist -- the same instant for a channel's
+         ;; uploads, but the date the playlist was built for a
+         ;; hand-curated one.  Prefer the former; fall back only if the
+         ;; API omits it.
+         (published (or (cdr (assoc 'videoPublishedAt content-details))
+                        (cdr (assoc 'publishedAt snippet))))
          (duration (cdr (assoc (intern video-id) duration-alist))))
     `((id . ,video-id)
       (title . ,title)
@@ -832,9 +839,15 @@ Signal `user-error' when the directive is malformed."
           (let* ((final-rows (if old-rows
                                  (youtube-gt--merge-rows old-rows new-rows)
                                new-rows))
-                 (table-string (youtube-gt--generate-table-string final-rows)))
+                 (table-string (youtube-gt--generate-table-string final-rows))
+                 (table-start (point)))
             ;; Insert new table
             (insert table-string "\n")
+            ;; Let org size the columns to the content just written.
+            (save-excursion
+              (goto-char table-start)
+              (when (org-at-table-p)
+                (org-table-align)))
             (message "Updated playlist with %d videos" (length survivors))
             t))))))
 

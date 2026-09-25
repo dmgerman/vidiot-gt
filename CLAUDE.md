@@ -149,6 +149,19 @@ produces correct output.
   list an old video before a recent one, so every page of one is
   fetched.
 
+### Update Flow Notes
+
+- The date column comes from `contentDetails.videoPublishedAt`, not
+  `snippet.publishedAt`. On a playlist item the latter is when the
+  video was *added to that playlist*, which equals the upload time for
+  a channel's uploads but is the playlist-construction date for a
+  hand-curated playlist. Both fields are already in the response
+  (`part=snippet,contentDetails`), so this costs nothing. `:since`
+  filters on the same corrected value.
+- After inserting a table, `youtube-gt--update-at-point` calls
+  `org-table-align` on it. Org pads by display width, so the link
+  column lines up visually even though the raw rows differ in length.
+
 ### Generated Table Format
 
 | Column | Content | Description |
@@ -157,7 +170,7 @@ produces correct output.
 | 2 | Note1 | User manual note (preserved on update) |
 | 3 | Note2 | User manual note (preserved on update) |
 | 4 | Duration | Video length (HH:MM:SS or MM:SS) |
-| 5 | Published | Publication date (YYYY-MM-DD) |
+| 5 | Published | Date the video was published, from `contentDetails.videoPublishedAt` (YYYY-MM-DD) |
 | 6 | URL | Org link `[[url][video-id]]` |
 | 7 | Title | Video title |
 

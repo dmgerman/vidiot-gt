@@ -12,8 +12,45 @@ File: youtube-gt.info,  Node: Top,  Next: Features,  Up: (dir)
 youtube-gt
 **********
 
-An Emacs package for managing YouTube playlist information in org-mode
-files.
+An Emacs package for managing YouTube playlists in org-mode files.
+
+   Youtube is full of interesting videos and playlists, but youtube does
+not make it easy to keep track of what you are watching.  And it does
+not make it easy to query a given playlist.
+
+   For example, I like watching CBC's "About That" hosted by Andrew
+Change.  videos.  Unfortunately he does not have a specific playlist and
+worse, the entire playlist of CBC News is 20k videos.
+
+   You add the following line to a youtube file.  It indicates the
+address of the playlist, a regular expression that the title must match
+(in this case "About That", and the maximum number of videos to download
+(newest 10 in this case).  There are other query parameters (see
+documentation below).
+
+     #+YOUTUBE-GT_UPDATE: https://www.youtube.com/@CBCNews/videos  :match="About That"  :newest=10
+
+   Then you run the command: ‘youtube-gt-update-all’ then it add below a
+list of videos that match the :match and :newest expressions.  The
+columns are: number of video in the playlist, user column, user column,
+length, date of publication, link, and title.
+
+     #+YOUTUBE-GT_UPDATE: https://www.youtube.com/@CBCNews/videos  :match="About That"  :newest=10
+     | 19638 |                 |    |  4:39 | 2026-08-28 | [[https://www.youtube.com/watch?v=k4TrxKiCf_8][k4TrxKiCf_8]] | Will Bessent's bond market intervention make U.S. inflation worse? : About That |
+     | 19679 |                 |    |  2:57 | 2026-08-31 | [[https://www.youtube.com/watch?v=xbxQ4WtQJAk][xbxQ4WtQJAk]] | Can Iran really launch sea mines from rockets? : About That                     |
+     | 19701 |                 |    |  2:58 | 2026-09-01 | [[https://www.youtube.com/watch?v=abQPVmJq4JA][abQPVmJq4JA]] | Canada poaches top American talent : About That                                 |
+     | 19730 |                 |    | 11:53 | 2026-09-02 | [[https://www.youtube.com/watch?v=TBCQP-CnEUQ][TBCQP-CnEUQ]] | Why the Nepal flash flood was almost impossible to predict : About That         |
+     | 19753 |                 |    |  2:59 | 2026-09-03 | [[https://www.youtube.com/watch?v=ciziciv0nKI][ciziciv0nKI]] | Why you can’t predict a disaster like Nepal’s flood : About That                |
+     | 19768 |                 |    |  2:47 | 2026-09-04 | [[https://www.youtube.com/watch?v=fscVV9XtT7g][fscVV9XtT7g]] | The Netherlands takes its gold out of the U.S. : About That                     |
+     | 19838 |                 |    |  9:15 | 2026-09-09 | [[https://www.youtube.com/watch?v=jmdvgnd0OLg][jmdvgnd0OLg]] | Can Canada actually win a trade war with the U.S.? : About That                 |
+     | 19862 |                 |    |  2:31 | 2026-09-10 | [[https://www.youtube.com/watch?v=1pPdE-JNXdg][1pPdE-JNXdg]] | Inside the French museum art heist : About That                                 |
+     | 19967 |                 |    | 13:40 | 2026-09-15 | [[https://www.youtube.com/watch?v=cPgwnUr1sbE][cPgwnUr1sbE]] | A reasonable person's guide to how AI destroys humanity : About That            |
+     | 19992 |                 |    |  2:59 | 2026-09-16 | [[https://www.youtube.com/watch?v=aJAtsx6dP94][aJAtsx6dP94]] | Can Iran replicate a U.S. underwater drone? : About That                        |
+
+   The second and third column are for you to make notes.  Rows with
+info in those columns will be left untouched.  that way you can keep
+track of which videos you have watched while allowing you to update the
+playlist.
 
 * Menu:
 
@@ -365,6 +402,8 @@ File: youtube-gt.info,  Node: 4 Update Behavior,  Prev: 3 Add Manual Notes,  Up:
      fetched row's index is the accurate one.
    • Video metadata (title, date, duration) is refreshed on every
      update.
+   • The table is realigned (‘org-table-align’) after every update, so
+     columns stay sized to their contents.
 
 
 File: youtube-gt.info,  Node: Table Format,  Next: Configuration,  Prev: Usage,  Up: Top
@@ -378,7 +417,7 @@ Column   Description                                   Example
 2        Manual note column 1                          ‘watched’
 3        Manual note column 2                          ‘important’
 4        Video duration                                ‘7:13’, ‘1:23:45’
-5        Publication date (ISO format)                 ‘2024-01-15’
+5        Date the video was published (ISO format)     ‘2024-01-15’
 6        Video URL (org link with video ID as label)   ‘[[https://...][abc123]]’
 7        Video title                                   ‘Video Title Here’
 
@@ -543,30 +582,30 @@ option) any later version.  See ‘LICENSE’ for details.
 
 Tag Table:
 Node: Top223
-Node: Features1166
-Node: Installation2851
-Node: 1 Get a YouTube API Key3122
-Node: 2 Install the Package3500
-Node: 3 Configure API Key3789
-Node: Usage4409
-Node: 1 Add Playlist References4719
-Node: 2 Generate/Update Tables11135
-Node: 3 Add Manual Notes12626
-Node: 4 Update Behavior13092
-Node: Table Format14196
-Node: Configuration15004
-Node: API Key15235
-Node: Max Results Per Request15392
-Node: Directive Prefix15613
-Node: Authinfo Lookup Coordinates16039
-Node: Requirements16463
-Node: API Quota16679
-Node: Troubleshooting17232
-Node: ``YouTube API key not set''17457
-Node: ``YouTube API error ...''17700
-Node: Table not updating18102
-Node: Info manual18420
-Node: License19129
+Node: Features4567
+Node: Installation6252
+Node: 1 Get a YouTube API Key6523
+Node: 2 Install the Package6901
+Node: 3 Configure API Key7190
+Node: Usage7810
+Node: 1 Add Playlist References8120
+Node: 2 Generate/Update Tables14536
+Node: 3 Add Manual Notes16027
+Node: 4 Update Behavior16493
+Node: Table Format17717
+Node: Configuration18525
+Node: API Key18756
+Node: Max Results Per Request18913
+Node: Directive Prefix19134
+Node: Authinfo Lookup Coordinates19560
+Node: Requirements19984
+Node: API Quota20200
+Node: Troubleshooting20753
+Node: ``YouTube API key not set''20978
+Node: ``YouTube API error ...''21221
+Node: Table not updating21623
+Node: Info manual21941
+Node: License22650
 
 End Tag Table
 

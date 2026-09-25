@@ -269,10 +269,15 @@ for `videos' URLs.  Both are alists shaped like parsed JSON."
      ((string-match-p "/videos" url) videos-response)
      (t (error "youtube-gt-test: unexpected URL %s" url)))))
 
-(defun youtube-gt-test--playlist-item (video-id title published)
-  "Build a playlistItems API item shaped like the real response."
-  `((snippet . ((title . ,title) (publishedAt . ,published)))
-    (contentDetails . ((videoId . ,video-id)))))
+(defun youtube-gt-test--playlist-item (video-id title published &optional added)
+  "Build a playlistItems API item shaped like the real response.
+PUBLISHED is the video's own publication time, carried in
+`contentDetails.videoPublishedAt'.  ADDED is when the video was added
+to the playlist, carried in `snippet.publishedAt'; it defaults to
+PUBLISHED, which is what a channel's uploads playlist reports."
+  `((snippet . ((title . ,title) (publishedAt . ,(or added published))))
+    (contentDetails . ((videoId . ,video-id)
+                       (videoPublishedAt . ,published)))))
 
 (ert-deftest youtube-gt-test/fetch-all-videos-mocked ()
   (let* ((playlist `((items . (,(youtube-gt-test--playlist-item "v1" "Alpha" "2024-01-01T00:00:00Z")
@@ -290,6 +295,63 @@ for `videos' URLs.  Both are alists shaped like parsed JSON."
     ;; `--fetch-all-videos' reverses to oldest-first order.
     (should (equal (cdr (assoc 'id (car (cdr result)))) "v2"))
     (should (equal (cdr (assoc 'duration (car (cdr result)))) "PT2M"))))
+
+(ert-deftest youtube-gt-test/published-date-is-the-videos-not-the-playlists ()
+  "The date column shows when the video was published, not when it was
+added to the playlist.  On a hand-curated playlist those differ, and
+`snippet.publishedAt' would show the day the playlist was built."
+  (let* ((item (youtube-gt-test--playlist-item
+                "v1" "Old video"
+                "2019-05-04T00:00:00Z"      ; published in 2019
+                "2026-09-21T00:00:00Z"))    ; added to the playlist today
+         (playlist `((items . (,item))))
+         (videos '((items . (((id . "v1")
+                              (contentDetails . ((duration . "PT1M")))))))))
+    (cl-letf (((symbol-function 'youtube-gt--get-api-key) (lambda () "FAKE"))
+              ((symbol-function 'youtube-gt--fetch-json)
+               (youtube-gt-test--stub-response playlist videos)))
+      (let ((video (car (cdr (youtube-gt--fetch-all-videos "PL_TEST")))))
+        (should (equal (cdr (assoc 'published video)) "2019-05-04"))))))
+
+(ert-deftest youtube-gt-test/published-date-falls-back-to-snippet ()
+  "When the API omits `videoPublishedAt', the snippet date is used."
+  (let* ((playlist '((items . (((snippet . ((title . "T")
+                                            (publishedAt . "2020-02-02T00:00:00Z")))
+                                (contentDetails . ((videoId . "v1"))))))))
+         (videos '((items . (((id . "v1")
+                              (contentDetails . ((duration . "PT1M")))))))))
+    (cl-letf (((symbol-function 'youtube-gt--get-api-key) (lambda () "FAKE"))
+              ((symbol-function 'youtube-gt--fetch-json)
+               (youtube-gt-test--stub-response playlist videos)))
+      (let ((video (car (cdr (youtube-gt--fetch-all-videos "PL_TEST")))))
+        (should (equal (cdr (assoc 'published video)) "2020-02-02"))))))
+
+(ert-deftest youtube-gt-test/since-filters-on-video-publication-date ()
+  "`:since' compares against publication, not the playlist-add date.
+A 2019 video added to the playlist today must not survive
+`:since=20260101'."
+  (let* ((old (youtube-gt-test--playlist-item
+               "v-old" "Old video"
+               "2019-05-04T00:00:00Z" "2026-09-21T00:00:00Z"))
+         (new (youtube-gt-test--playlist-item
+               "v-new" "New video"
+               "2026-03-03T00:00:00Z" "2026-09-21T00:00:00Z"))
+         (playlist `((items . (,old ,new))))
+         (videos '((items . (((id . "v-old")
+                              (contentDetails . ((duration . "PT1M"))))
+                             ((id . "v-new")
+                              (contentDetails . ((duration . "PT1M")))))))))
+    (cl-letf (((symbol-function 'youtube-gt--get-api-key) (lambda () "FAKE"))
+              ((symbol-function 'youtube-gt--fetch-json)
+               (youtube-gt-test--stub-response playlist videos)))
+      (with-temp-buffer
+        (org-mode)
+        (insert "#+YOUTUBE-GT_UPDATE: https://www.youtube.com/playlist?list=PL_TEST:since=20260101\n")
+        (goto-char (point-min))
+        (youtube-gt-update-at-point)
+        (should (equal (mapcar (lambda (r) (cdr (assoc 'video-id r)))
+                               (youtube-gt-test--parsed-rows))
+                       '("v-new")))))))
 
 (ert-deftest youtube-gt-test/fetch-api-error-signalled ()
   (cl-letf (((symbol-function 'youtube-gt--get-api-key) (lambda () "FAKE"))
@@ -337,6 +399,26 @@ for `videos' URLs.  Both are alists shaped like parsed JSON."
         (goto-char (point-min))
         (should (search-forward "| 1 " nil t))
         (should (search-forward "v2" nil t))))))
+
+(ert-deftest youtube-gt-test/table-is-aligned-after-update ()
+  "The inserted table is realigned, so every row has the same width."
+  (cl-letf (((symbol-function 'youtube-gt--fetch-all-videos)
+             (lambda (_id &rest _)
+               (youtube-gt-test--fetch-result
+                (youtube-gt-test--fake-videos
+                 '(("v1" "2026-01-01" "short")
+                   ("v2" "2026-01-02" "a considerably longer video title")))))))
+    (with-temp-buffer
+      (org-mode)
+      (insert "#+YOUTUBE-GT_UPDATE: https://www.youtube.com/playlist?list=PL_TEST\n")
+      (goto-char (point-min))
+      (youtube-gt-update-at-point)
+      (goto-char (point-min))
+      ;; The short title is padded out to the width of the long one,
+      ;; which only happens if the table was realigned.
+      (should (re-search-forward "| short +|$" nil t))
+      (goto-char (point-min))
+      (should (re-search-forward "| a considerably longer video title |$" nil t)))))
 
 ;;; Interactive `youtube-gt-update-at-point'
 
