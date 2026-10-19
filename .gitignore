@@ -23,3 +23,5 @@ my-playlists.org
 *.orig
 ignore
 .claude
+.elpa-melpa/
+.melpazoid/

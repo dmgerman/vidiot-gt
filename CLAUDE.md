@@ -180,6 +180,7 @@ produces correct output.
 
 - `youtube-gt-update-all` - Update all playlist tables in buffer (interactive)
 - `youtube-gt-update-at-point` - Update only the directive at point (interactive)
+- `youtube-gt-ctrl-c-ctrl-c` - For `org-ctrl-c-ctrl-c-hook`: on a directive line, update it and claim C-c C-c; elsewhere return nil
 
 ### Internal Functions
 

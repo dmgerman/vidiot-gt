@@ -278,7 +278,7 @@ Optional PAGE-TOKEN for pagination."
   (let ((api-key (youtube-gt--get-api-key)))
     (unless api-key
       (error "YouTube API key not set"))
-    (let* ((ids-string (mapconcat 'identity video-ids ","))
+    (let* ((ids-string (mapconcat #'identity video-ids ","))
            (params `(("part" . "contentDetails")
                      ("id" . ,ids-string)
                      ("key" . ,api-key)))
@@ -460,7 +460,7 @@ Returns nil if row is a separator."
              (string-match "^[[:space:]]*|" row-string)
              (not (string-match "^[[:space:]]*|-" row-string)))
     (let* ((cells (split-string row-string "|" t))
-           (cells (mapcar 'string-trim cells)))
+           (cells (mapcar #'string-trim cells)))
       (when (>= (length cells) 7)
         (let* ((index (nth 0 cells))
                (note1 (nth 1 cells))
@@ -600,7 +600,7 @@ fetched ones instead of after all of them."
 
 (defun youtube-gt--generate-table-string (rows)
   "Generate org table string from ROWS list."
-  (mapconcat 'youtube-gt--row-to-string rows "\n"))
+  (mapconcat #'youtube-gt--row-to-string rows "\n"))
 
 ;;; Update Functions
 
@@ -641,9 +641,12 @@ Return nil when RAW is not a valid value for TYPE."
   (pcase type
     ('integer (string-to-number raw))
     ('date (youtube-gt--normalize-date raw))
-    ;; A syntactically invalid regexp makes `string-match-p' signal;
-    ;; catching that here keeps the failure at directive-parse time.
-    ('regexp (when (ignore-errors (string-match-p raw "") t) raw))))
+    ;; A syntactically invalid regexp makes `string-match-p' signal
+    ;; `invalid-regexp'; catching that here keeps the failure at
+    ;; directive-parse time.
+    ('regexp (condition-case nil
+                 (progn (string-match-p raw "") raw)
+               (invalid-regexp nil)))))
 
 (defun youtube-gt--strip-trailing-param (string)
   "Strip one trailing `:name=value' parameter from STRING.
