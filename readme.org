@@ -278,6 +278,17 @@ Two interactive commands are available:
   playlist's update.  Useful in buffers with many playlists where a
   full-buffer update would be slow or burn extra API quota.
 
+To make =C-c C-c= on a =#+YOUTUBE-GT_UPDATE:= line update that
+directive, add =youtube-gt-ctrl-c-ctrl-c= to =org-ctrl-c-ctrl-c-hook=:
+
+#+begin_src emacs-lisp
+(add-hook 'org-ctrl-c-ctrl-c-hook #'youtube-gt-ctrl-c-ctrl-c)
+#+end_src
+
+Only the directive line itself is claimed.  Everywhere else, including
+the table below a directive, =C-c C-c= keeps its usual Org meaning (in
+a table, it realigns).
+
 Either command generates a table below its directive:
 
 #+begin_src org

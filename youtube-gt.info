@@ -361,6 +361,15 @@ Two interactive commands are available:
      playlist's update.  Useful in buffers with many playlists where a
      full-buffer update would be slow or burn extra API quota.
 
+   To make ‘C-c C-c’ on a ‘#+YOUTUBE-GT_UPDATE:’ line update that
+directive, add ‘youtube-gt-ctrl-c-ctrl-c’ to ‘org-ctrl-c-ctrl-c-hook’:
+
+     (add-hook 'org-ctrl-c-ctrl-c-hook #'youtube-gt-ctrl-c-ctrl-c)
+
+   Only the directive line itself is claimed.  Everywhere else,
+including the table below a directive, ‘C-c C-c’ keeps its usual Org
+meaning (in a table, it realigns).
+
    Either command generates a table below its directive:
 
      #+YOUTUBE-GT_UPDATE: https://www.youtube.com/playlist?list=PLPdNX2arS9MYUGoIp0qogtHZ3fXu46GQt
@@ -590,22 +599,22 @@ Node: 3 Configure API Key7190
 Node: Usage7810
 Node: 1 Add Playlist References8120
 Node: 2 Generate/Update Tables14536
-Node: 3 Add Manual Notes16027
-Node: 4 Update Behavior16493
-Node: Table Format17717
-Node: Configuration18525
-Node: API Key18756
-Node: Max Results Per Request18913
-Node: Directive Prefix19134
-Node: Authinfo Lookup Coordinates19560
-Node: Requirements19984
-Node: API Quota20200
-Node: Troubleshooting20753
-Node: ``YouTube API key not set''20978
-Node: ``YouTube API error ...''21221
-Node: Table not updating21623
-Node: Info manual21941
-Node: License22650
+Node: 3 Add Manual Notes16422
+Node: 4 Update Behavior16888
+Node: Table Format18112
+Node: Configuration18920
+Node: API Key19151
+Node: Max Results Per Request19308
+Node: Directive Prefix19529
+Node: Authinfo Lookup Coordinates19955
+Node: Requirements20379
+Node: API Quota20595
+Node: Troubleshooting21148
+Node: ``YouTube API key not set''21373
+Node: ``YouTube API error ...''21616
+Node: Table not updating22018
+Node: Info manual22336
+Node: License23045
 
 End Tag Table
 

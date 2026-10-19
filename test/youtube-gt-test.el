@@ -454,6 +454,33 @@ walks up to `org-table-begin' and finds the directive on the previous line."
         (should (search-forward "T-v1" nil t))
         (should (search-forward "T-v2" nil t))))))
 
+(ert-deftest youtube-gt-test/ctrl-c-ctrl-c-on-directive-line ()
+  "With the hook installed, C-c C-c on a directive line updates its table."
+  (let ((fetched (youtube-gt-test--fake-fetched '("v1" "v2")))
+        (org-ctrl-c-ctrl-c-hook '(youtube-gt-ctrl-c-ctrl-c)))
+    (cl-letf (((symbol-function 'youtube-gt--fetch-all-videos)
+               (lambda (_id &rest _) (youtube-gt-test--fetch-result fetched))))
+      (with-temp-buffer
+        (org-mode)
+        (insert "#+YOUTUBE-GT_UPDATE: https://www.youtube.com/playlist?list=PL_TEST :newest=2\n")
+        (goto-char (point-min))
+        (org-ctrl-c-ctrl-c)
+        (goto-char (point-min))
+        (should (search-forward "v1" nil t))
+        (should (search-forward "v2" nil t))))))
+
+(ert-deftest youtube-gt-test/ctrl-c-ctrl-c-declines-elsewhere ()
+  "Off a directive line the hook returns nil and makes no fetch, so a
+table under a directive is left for Org to realign."
+  (cl-letf (((symbol-function 'youtube-gt--fetch-all-videos)
+             (lambda (&rest _) (error "Unexpected fetch"))))
+    (with-temp-buffer
+      (org-mode)
+      (insert "#+YOUTUBE-GT_UPDATE: https://www.youtube.com/playlist?list=PL_TEST\n")
+      (insert "| 0 |  |  | 0:00 | 2020-01-01 | [[https://www.youtube.com/watch?v=v1][v1]] | t |\n")
+      (forward-line -1)
+      (should-not (youtube-gt-ctrl-c-ctrl-c)))))
+
 (ert-deftest youtube-gt-test/update-at-point-cmd-errors-when-none ()
   "Point outside any directive/table combination signals a user-error."
   (with-temp-buffer

@@ -888,6 +888,26 @@ not a directive, signals a `user-error'."
                     youtube-gt-directive))))))
 
 ;;;###autoload
+(defun youtube-gt-ctrl-c-ctrl-c ()
+  "Update the directive at point; a function for `org-ctrl-c-ctrl-c-hook'.
+When point is on a `youtube-gt-directive' line, run
+`youtube-gt-update-at-point' and return non-nil, which ends the
+\\[org-ctrl-c-ctrl-c] dispatch.  Anywhere else return nil so Org
+handles the key as usual; in particular, in a table below a directive
+\\[org-ctrl-c-ctrl-c] still realigns the table rather than fetching.
+
+To enable:
+
+  (add-hook \\='org-ctrl-c-ctrl-c-hook #\\='youtube-gt-ctrl-c-ctrl-c)"
+  (when (save-excursion
+          (beginning-of-line)
+          (looking-at (concat "^[[:space:]]*"
+                              (regexp-quote youtube-gt-directive)
+                              ":")))
+    (youtube-gt-update-at-point)
+    t))
+
+;;;###autoload
 (defun youtube-gt-update-all ()
   "Update all YouTube playlist tables in the current buffer.
 Scans for directives matching `youtube-gt-directive' and updates their tables."
