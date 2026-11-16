@@ -2,7 +2,7 @@
 
 ## Overview
 
-An Emacs package for managing YouTube playlist information in org-mode files. Uses the YouTube Data API v3 to fetch playlist data and generates/updates org-mode tables with video information.
+An Emacs package for managing YouTube playlist information in org-mode files. Uses the YouTube Data API v3 to fetch playlist data and generates/updates org-mode tables with video information. It also has two offline commands for cleaning up WebVTT subtitle files.
 
 ## CRITICAL: Git Commit Policy
 
@@ -48,16 +48,16 @@ youtube-gt/
 
 ```org
 # Playlist URL
-#+YOUTUBE-GT_UPDATE: https://www.youtube.com/playlist?list=PLAYLIST_ID
-#+YOUTUBE-GT_UPDATE: https://www.youtube.com/playlist?list=PLAYLIST_ID:offset=50
+#+YOUTUBE-GT_LIST: https://www.youtube.com/playlist?list=PLAYLIST_ID
+#+YOUTUBE-GT_LIST: https://www.youtube.com/playlist?list=PLAYLIST_ID:offset=50
 
 # Channel URL (fetches all uploads)
-#+YOUTUBE-GT_UPDATE: https://www.youtube.com/@username/videos
-#+YOUTUBE-GT_UPDATE: https://www.youtube.com/@username/videos:offset=100
+#+YOUTUBE-GT_LIST: https://www.youtube.com/@username/videos
+#+YOUTUBE-GT_LIST: https://www.youtube.com/@username/videos:offset=100
 
 # Filters combine in any order; values attach with `=', no space
-#+YOUTUBE-GT_UPDATE: https://www.youtube.com/@CBCNews/videos :since=20260101 :match="About That"
-#+YOUTUBE-GT_UPDATE: https://www.youtube.com/@CBCNews/videos :newest=20
+#+YOUTUBE-GT_LIST: https://www.youtube.com/@CBCNews/videos :since=20260101 :match="About That"
+#+YOUTUBE-GT_LIST: https://www.youtube.com/@CBCNews/videos :newest=20
 ```
 
 ### Worked Example: One Segment of a Large Channel
@@ -68,14 +68,14 @@ magnitude in cost:
 
 ```org
 # ~800 requests: fetches all 20k videos, then filters
-#+YOUTUBE-GT_UPDATE: https://www.youtube.com/@CBCNews/videos :match="About That"
+#+YOUTUBE-GT_LIST: https://www.youtube.com/@CBCNews/videos :match="About That"
 
 # ~800 requests on a manually ordered playlist, far fewer on a channel:
 # stops at the first page that predates the cutoff
-#+YOUTUBE-GT_UPDATE: https://www.youtube.com/@CBCNews/videos :since=20260101 :match="About That"
+#+YOUTUBE-GT_LIST: https://www.youtube.com/@CBCNews/videos :since=20260101 :match="About That"
 
 # A few requests: stops as soon as 20 matches are found
-#+YOUTUBE-GT_UPDATE: https://www.youtube.com/@CBCNews/videos :newest=20 :match="About That"
+#+YOUTUBE-GT_LIST: https://www.youtube.com/@CBCNews/videos :newest=20 :match="About That"
 ```
 
 The third is the one to use on a large channel. `:newest` limits the
@@ -181,6 +181,8 @@ produces correct output.
 - `youtube-gt-update-all` - Update all playlist tables in buffer (interactive)
 - `youtube-gt-update-at-point` - Update only the directive at point (interactive)
 - `youtube-gt-ctrl-c-ctrl-c` - For `org-ctrl-c-ctrl-c-hook`: on a directive line, update it and claim C-c C-c; elsewhere return nil
+- `youtube-gt-strip-vtt-tags` - Remove WebVTT markup tags from region or buffer (interactive)
+- `youtube-gt-dedup-vtt-lines` - Remove the caption lines YouTube automatic captions repeat from cue to cue (interactive)
 
 ### Internal Functions
 
@@ -207,6 +209,9 @@ produces correct output.
 | `youtube-gt--sort-rows` | Order rows by index (non-numeric last) |
 | `youtube-gt--parse-table` | Parse existing org table |
 | `youtube-gt--generate-table-string` | Generate org table from rows |
+| `youtube-gt--vtt-line-text` | Caption text of a VTT line, tags stripped |
+| `youtube-gt--vtt-dedup` | VTT text with repeated caption lines removed (pure) |
+| `youtube-gt--vtt-dedup-block` | Dedup one blank-line-separated VTT block, threading the last kept line |
 
 ### Data Structures
 
@@ -244,8 +249,8 @@ produces correct output.
 (setq youtube-gt-host-key "youtube.com")
 (setq youtube-gt-user-name "dmg")
 
-;; Org-mode directive (default: "#+YOUTUBE-GT_UPDATE")
-(setq youtube-gt-directive "#+YOUTUBE-GT_UPDATE")
+;; Org-mode directive (default: "#+YOUTUBE-GT_LIST")
+(setq youtube-gt-directive "#+YOUTUBE-GT_LIST")
 ```
 
 ## Testing

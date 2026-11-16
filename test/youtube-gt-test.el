@@ -346,7 +346,7 @@ A 2019 video added to the playlist today must not survive
                (youtube-gt-test--stub-response playlist videos)))
       (with-temp-buffer
         (org-mode)
-        (insert "#+YOUTUBE-GT_UPDATE: https://www.youtube.com/playlist?list=PL_TEST:since=20260101\n")
+        (insert "#+YOUTUBE-GT_LIST: https://www.youtube.com/playlist?list=PL_TEST:since=20260101\n")
         (goto-char (point-min))
         (youtube-gt-update-at-point)
         (should (equal (mapcar (lambda (r) (cdr (assoc 'video-id r)))
@@ -390,7 +390,7 @@ A 2019 video added to the playlist today must not survive
                (lambda (_id &rest _) (youtube-gt-test--fetch-result fetched))))
       (with-temp-buffer
         (youtube-gt-test--seed-buffer
-         "#+YOUTUBE-GT_UPDATE: https://www.youtube.com/playlist?list=PL_TEST"
+         "#+YOUTUBE-GT_LIST: https://www.youtube.com/playlist?list=PL_TEST"
          nil)
         (youtube-gt-update-all)
         (goto-char (point-min))
@@ -410,7 +410,7 @@ A 2019 video added to the playlist today must not survive
                    ("v2" "2026-01-02" "a considerably longer video title")))))))
     (with-temp-buffer
       (org-mode)
-      (insert "#+YOUTUBE-GT_UPDATE: https://www.youtube.com/playlist?list=PL_TEST\n")
+      (insert "#+YOUTUBE-GT_LIST: https://www.youtube.com/playlist?list=PL_TEST\n")
       (goto-char (point-min))
       (youtube-gt-update-at-point)
       (goto-char (point-min))
@@ -429,7 +429,7 @@ A 2019 video added to the playlist today must not survive
                (lambda (_id &rest _) (youtube-gt-test--fetch-result fetched))))
       (with-temp-buffer
         (org-mode)
-        (insert "#+YOUTUBE-GT_UPDATE: https://www.youtube.com/playlist?list=PL_TEST\n")
+        (insert "#+YOUTUBE-GT_LIST: https://www.youtube.com/playlist?list=PL_TEST\n")
         (goto-char (point-min))
         (youtube-gt-update-at-point)
         (goto-char (point-min))
@@ -444,7 +444,7 @@ walks up to `org-table-begin' and finds the directive on the previous line."
                (lambda (_id &rest _) (youtube-gt-test--fetch-result fetched))))
       (with-temp-buffer
         (org-mode)
-        (insert "#+YOUTUBE-GT_UPDATE: https://www.youtube.com/playlist?list=PL_TEST\n")
+        (insert "#+YOUTUBE-GT_LIST: https://www.youtube.com/playlist?list=PL_TEST\n")
         (insert "| 0 |  |  | 0:00 | 2020-01-01 | [[https://www.youtube.com/watch?v=v1][v1]] | stale-1 |\n")
         (insert "| 1 |  |  | 0:00 | 2020-01-01 | [[https://www.youtube.com/watch?v=v2][v2]] | stale-2 |\n")
         ;; Put point on the second table row (well inside the table body).
@@ -462,7 +462,7 @@ walks up to `org-table-begin' and finds the directive on the previous line."
                (lambda (_id &rest _) (youtube-gt-test--fetch-result fetched))))
       (with-temp-buffer
         (org-mode)
-        (insert "#+YOUTUBE-GT_UPDATE: https://www.youtube.com/playlist?list=PL_TEST :newest=2\n")
+        (insert "#+YOUTUBE-GT_LIST: https://www.youtube.com/playlist?list=PL_TEST :newest=2\n")
         (goto-char (point-min))
         (org-ctrl-c-ctrl-c)
         (goto-char (point-min))
@@ -476,7 +476,7 @@ table under a directive is left for Org to realign."
              (lambda (&rest _) (error "Unexpected fetch"))))
     (with-temp-buffer
       (org-mode)
-      (insert "#+YOUTUBE-GT_UPDATE: https://www.youtube.com/playlist?list=PL_TEST\n")
+      (insert "#+YOUTUBE-GT_LIST: https://www.youtube.com/playlist?list=PL_TEST\n")
       (insert "| 0 |  |  | 0:00 | 2020-01-01 | [[https://www.youtube.com/watch?v=v1][v1]] | t |\n")
       (forward-line -1)
       (should-not (youtube-gt-ctrl-c-ctrl-c)))))
@@ -496,7 +496,7 @@ even if a matching directive exists further up in the buffer."
              (lambda (_id &rest _) (error "should not have been called"))))
     (with-temp-buffer
       (org-mode)
-      (insert "#+YOUTUBE-GT_UPDATE: https://www.youtube.com/playlist?list=PL_TEST\n")
+      (insert "#+YOUTUBE-GT_LIST: https://www.youtube.com/playlist?list=PL_TEST\n")
       ;; A blank line breaks the association -- the table below is no
       ;; longer immediately preceded by the directive.
       (insert "\n")
@@ -510,7 +510,7 @@ even if a matching directive exists further up in the buffer."
              (lambda (_id &rest _) (error "should not have been called"))))
     (with-temp-buffer
       (org-mode)
-      (insert "#+YOUTUBE-GT_UPDATE: https://www.youtube.com/playlist?list=PL_TEST\n")
+      (insert "#+YOUTUBE-GT_LIST: https://www.youtube.com/playlist?list=PL_TEST\n")
       (insert "| 0 |  |  | 0:00 | 2020-01-01 | [[https://www.youtube.com/watch?v=v1][v1]] | x |\n")
       (insert "\n")
       (insert "Some prose well below the table.\n")
@@ -526,7 +526,7 @@ even if a matching directive exists further up in the buffer."
                (lambda (_id &rest _) (youtube-gt-test--fetch-result fetched))))
       (with-temp-buffer
         (org-mode)
-        (insert "#+YOUTUBE-GT_UPDATE: https://www.youtube.com/playlist?list=PL_TEST:offset=2\n")
+        (insert "#+YOUTUBE-GT_LIST: https://www.youtube.com/playlist?list=PL_TEST:offset=2\n")
         (youtube-gt-update-all)
         (let* ((rows (save-excursion
                        (goto-char (point-min))
@@ -552,7 +552,7 @@ even if a matching directive exists further up in the buffer."
                (lambda (_id &rest _) (youtube-gt-test--fetch-result fetched))))
       (with-temp-buffer
         (org-mode)
-        (insert "#+YOUTUBE-GT_UPDATE: https://www.youtube.com/playlist?list=PL_TEST:offset=0\n")
+        (insert "#+YOUTUBE-GT_LIST: https://www.youtube.com/playlist?list=PL_TEST:offset=0\n")
         (youtube-gt-update-all)
         (goto-char (point-min))
         (should (search-forward "| 0 " nil t))
@@ -568,7 +568,7 @@ even if a matching directive exists further up in the buffer."
                (lambda (_id &rest _) (youtube-gt-test--fetch-result fetched))))
       (with-temp-buffer
         (org-mode)
-        (insert "#+YOUTUBE-GT_UPDATE: https://www.youtube.com/playlist?list=PL_TEST :offset=1\n")
+        (insert "#+YOUTUBE-GT_LIST: https://www.youtube.com/playlist?list=PL_TEST :offset=1\n")
         (goto-char (point-min))
         (youtube-gt-update-at-point)
         (goto-char (point-min))
@@ -583,7 +583,7 @@ even if a matching directive exists further up in the buffer."
 signals a `user-error'."
   (with-temp-buffer
     (org-mode)
-    (insert "#+YOUTUBE-GT_UPDATE: " line "\n")
+    (insert "#+YOUTUBE-GT_LIST: " line "\n")
     (goto-char (point-min))
     (should-error (youtube-gt-update-at-point) :type 'user-error)))
 
@@ -672,7 +672,7 @@ signals a `user-error'."
                (lambda (_id &rest _) (youtube-gt-test--fetch-result fetched))))
       (with-temp-buffer
         (org-mode)
-        (insert "#+YOUTUBE-GT_UPDATE: https://www.youtube.com/playlist?list=PL_TEST:min-length=30\n")
+        (insert "#+YOUTUBE-GT_LIST: https://www.youtube.com/playlist?list=PL_TEST:min-length=30\n")
         (goto-char (point-min))
         (youtube-gt-update-at-point)
         (let* ((rows (youtube-gt-test--parsed-rows))
@@ -688,7 +688,7 @@ signals a `user-error'."
                (lambda (_id &rest _) (youtube-gt-test--fetch-result fetched))))
       (with-temp-buffer
         (org-mode)
-        (insert "#+YOUTUBE-GT_UPDATE: https://www.youtube.com/playlist?list=PL_TEST:min-length=30\n")
+        (insert "#+YOUTUBE-GT_LIST: https://www.youtube.com/playlist?list=PL_TEST:min-length=30\n")
         (goto-char (point-min))
         (youtube-gt-update-at-point)
         (let* ((rows (youtube-gt-test--parsed-rows))
@@ -711,7 +711,7 @@ signals a `user-error'."
                (lambda (_id &rest _) (youtube-gt-test--fetch-result fetched))))
       (with-temp-buffer
         (org-mode)
-        (insert "#+YOUTUBE-GT_UPDATE: https://www.youtube.com/playlist?list=PL_TEST:offset=2:min-length=30\n")
+        (insert "#+YOUTUBE-GT_LIST: https://www.youtube.com/playlist?list=PL_TEST:offset=2:min-length=30\n")
         (goto-char (point-min))
         (youtube-gt-update-at-point)
         (let* ((rows (youtube-gt-test--parsed-rows))
@@ -729,7 +729,7 @@ signals a `user-error'."
                (lambda (_id &rest _) (youtube-gt-test--fetch-result fetched))))
       (with-temp-buffer
         (org-mode)
-        (insert "#+YOUTUBE-GT_UPDATE: https://www.youtube.com/playlist?list=PL_TEST:min-length=30:offset=1\n")
+        (insert "#+YOUTUBE-GT_LIST: https://www.youtube.com/playlist?list=PL_TEST:min-length=30:offset=1\n")
         (goto-char (point-min))
         (youtube-gt-update-at-point)
         (let* ((rows (youtube-gt-test--parsed-rows))
@@ -744,7 +744,7 @@ signals a `user-error'."
                (lambda (_id &rest _) (youtube-gt-test--fetch-result fetched))))
       (with-temp-buffer
         (org-mode)
-        (insert "#+YOUTUBE-GT_UPDATE: https://www.youtube.com/playlist?list=PL_TEST:min-length=30\n")
+        (insert "#+YOUTUBE-GT_LIST: https://www.youtube.com/playlist?list=PL_TEST:min-length=30\n")
         (goto-char (point-min))
         (youtube-gt-update-at-point)
         (let* ((rows (youtube-gt-test--parsed-rows))
@@ -759,7 +759,7 @@ signals a `user-error'."
                (lambda (_id &rest _) (youtube-gt-test--fetch-result fetched))))
       (with-temp-buffer
         (org-mode)
-        (insert "#+YOUTUBE-GT_UPDATE: https://www.youtube.com/playlist?list=PL_TEST:min-length=0\n")
+        (insert "#+YOUTUBE-GT_LIST: https://www.youtube.com/playlist?list=PL_TEST:min-length=0\n")
         (goto-char (point-min))
         (youtube-gt-update-at-point)
         (let* ((rows (youtube-gt-test--parsed-rows))
@@ -774,7 +774,7 @@ signals a `user-error'."
                (lambda (_id &rest _) (youtube-gt-test--fetch-result fetched))))
       (with-temp-buffer
         (org-mode)
-        (insert "#+YOUTUBE-GT_UPDATE: https://www.youtube.com/playlist?list=PL_TEST:min-length=30\n")
+        (insert "#+YOUTUBE-GT_LIST: https://www.youtube.com/playlist?list=PL_TEST:min-length=30\n")
         (insert "| 0 | oldnote | | 0:00 | 2020-01-01 | [[https://www.youtube.com/watch?v=v-short][v-short]] | stale |\n")
         (goto-char (point-min))
         (youtube-gt-update-at-point)
@@ -848,7 +848,7 @@ signals a `user-error'."
     (let ((msg (should-error
                 (with-temp-buffer
                   (org-mode)
-                  (insert "#+YOUTUBE-GT_UPDATE: "
+                  (insert "#+YOUTUBE-GT_LIST: "
                           "https://www.youtube.com/playlist?list=PL_TEST:Offset=5\n")
                   (goto-char (point-min))
                   (youtube-gt-update-at-point))
@@ -903,7 +903,7 @@ signals a `user-error'."
              (lambda (_id &rest _) (youtube-gt-test--fetch-result fetched))))
     (with-temp-buffer
       (org-mode)
-      (insert "#+YOUTUBE-GT_UPDATE: " directive-args "\n")
+      (insert "#+YOUTUBE-GT_LIST: " directive-args "\n")
       (goto-char (point-min))
       (youtube-gt-update-at-point)
       (mapcar (lambda (r) (cdr (assoc 'video-id r)))
@@ -956,7 +956,7 @@ signals a `user-error'."
                    ("v3" "2026-03-01" "c")))))))
     (with-temp-buffer
       (org-mode)
-      (insert "#+YOUTUBE-GT_UPDATE: https://www.youtube.com/playlist?list=PL_TEST:since=20260101\n")
+      (insert "#+YOUTUBE-GT_LIST: https://www.youtube.com/playlist?list=PL_TEST:since=20260101\n")
       (goto-char (point-min))
       (youtube-gt-update-at-point)
       (let ((rows (youtube-gt-test--parsed-rows)))
@@ -1025,7 +1025,7 @@ signals a `user-error'."
                  '(("v-new" "2026-06-01" "new") ("v-old" "2020-01-01" "old")))))))
     (with-temp-buffer
       (org-mode)
-      (insert "#+YOUTUBE-GT_UPDATE: https://www.youtube.com/playlist?list=PL_TEST:since=20260101\n")
+      (insert "#+YOUTUBE-GT_LIST: https://www.youtube.com/playlist?list=PL_TEST:since=20260101\n")
       (insert "| 1 | oldnote | | 0:00 | 2020-01-01 | [[https://www.youtube.com/watch?v=v-old][v-old]] | old |\n")
       (goto-char (point-min))
       (youtube-gt-update-at-point)
@@ -1096,7 +1096,7 @@ so an unrelated table further down was parsed, deleted, and replaced."
                  '(("v1" "2026-01-01" "a")))))))
     (with-temp-buffer
       (org-mode)
-      (insert "#+YOUTUBE-GT_UPDATE: https://www.youtube.com/playlist?list=PL_TEST\n")
+      (insert "#+YOUTUBE-GT_LIST: https://www.youtube.com/playlist?list=PL_TEST\n")
       (insert "\n* Some other heading\n\n")
       (insert "| a | b |\n| c | d |\n")
       (goto-char (point-min))
@@ -1107,7 +1107,7 @@ so an unrelated table further down was parsed, deleted, and replaced."
         (should (string-match-p "| c | d |" text))
         ;; And the fetched table landed under its own directive.
         (should (string-match-p
-                 "YOUTUBE-GT_UPDATE:.*\n| 0 " text))))))
+                 "YOUTUBE-GT_LIST:.*\n| 0 " text))))))
 
 (ert-deftest youtube-gt-test/unrelated-table-with-seven-columns-untouched ()
   "The guard does not depend on the other table having few columns."
@@ -1118,7 +1118,7 @@ so an unrelated table further down was parsed, deleted, and replaced."
                  '(("v1" "2026-01-01" "a")))))))
     (with-temp-buffer
       (org-mode)
-      (insert "#+YOUTUBE-GT_UPDATE: https://www.youtube.com/playlist?list=PL_TEST\n")
+      (insert "#+YOUTUBE-GT_LIST: https://www.youtube.com/playlist?list=PL_TEST\n")
       (insert "\n* Notes\n\n")
       (insert "| 0 | mine | keep | 1:00 | 2020-01-01 | [[https://example.com][x]] | hand-written |\n")
       (goto-char (point-min))
@@ -1134,7 +1134,7 @@ so an unrelated table further down was parsed, deleted, and replaced."
                  '(("v1" "2026-01-01" "fresh")))))))
     (with-temp-buffer
       (org-mode)
-      (insert "#+YOUTUBE-GT_UPDATE: https://www.youtube.com/playlist?list=PL_TEST\n")
+      (insert "#+YOUTUBE-GT_LIST: https://www.youtube.com/playlist?list=PL_TEST\n")
       (insert "\n")
       (insert "| 0 | note | | 0:00 | 2020-01-01 | [[https://www.youtube.com/watch?v=v1][v1]] | stale |\n")
       (goto-char (point-min))
@@ -1154,9 +1154,9 @@ so an unrelated table further down was parsed, deleted, and replaced."
                  '(("v1" "2026-01-01" "a") ("v2" "2026-01-02" "b")))))))
     (with-temp-buffer
       (org-mode)
-      (insert "#+YOUTUBE-GT_UPDATE: https://www.youtube.com/playlist?list=PL_ONE\n")
+      (insert "#+YOUTUBE-GT_LIST: https://www.youtube.com/playlist?list=PL_ONE\n")
       (insert "\n")
-      (insert "#+YOUTUBE-GT_UPDATE: https://www.youtube.com/playlist?list=PL_TWO\n")
+      (insert "#+YOUTUBE-GT_LIST: https://www.youtube.com/playlist?list=PL_TWO\n")
       (youtube-gt-update-all)
       ;; Each directive is followed by its own two-row table.
       (should (equal (length (youtube-gt-test--parsed-rows)) 4))
@@ -1186,7 +1186,7 @@ so an unrelated table further down was parsed, deleted, and replaced."
                    ("v3" "2026-01-03" "c") ("v4" "2026-01-04" "d")))))))
     (with-temp-buffer
       (org-mode)
-      (insert "#+YOUTUBE-GT_UPDATE: https://www.youtube.com/playlist?list=PL_TEST:newest=2\n")
+      (insert "#+YOUTUBE-GT_LIST: https://www.youtube.com/playlist?list=PL_TEST:newest=2\n")
       (goto-char (point-min))
       (youtube-gt-update-at-point)
       (should (equal (mapcar (lambda (r) (cdr (assoc 'index r)))
@@ -1284,7 +1284,7 @@ requests it served in its `youtube-gt-test--pages-served' property."
               9)))
     (with-temp-buffer
       (org-mode)
-      (insert "#+YOUTUBE-GT_UPDATE: https://www.youtube.com/playlist?list=PL_TEST:newest=2\n")
+      (insert "#+YOUTUBE-GT_LIST: https://www.youtube.com/playlist?list=PL_TEST:newest=2\n")
       (goto-char (point-min))
       (youtube-gt-update-at-point)
       (should (equal (youtube-gt-test--pages-served) 1))
@@ -1306,7 +1306,7 @@ requests it served in its `youtube-gt-test--pages-served' property."
               9)))
     (with-temp-buffer
       (org-mode)
-      (insert "#+YOUTUBE-GT_UPDATE: https://www.youtube.com/playlist?list=UU_TEST:since=20260101\n")
+      (insert "#+YOUTUBE-GT_LIST: https://www.youtube.com/playlist?list=UU_TEST:since=20260101\n")
       (goto-char (point-min))
       (youtube-gt-update-at-point)
       ;; Page 2 is entirely older than the cutoff, so page 3 is never asked for.
@@ -1326,7 +1326,7 @@ requests it served in its `youtube-gt-test--pages-served' property."
               3)))
     (with-temp-buffer
       (org-mode)
-      (insert "#+YOUTUBE-GT_UPDATE: https://www.youtube.com/playlist?list=PL_TEST:since=20260101\n")
+      (insert "#+YOUTUBE-GT_LIST: https://www.youtube.com/playlist?list=PL_TEST:since=20260101\n")
       (goto-char (point-min))
       (youtube-gt-update-at-point)
       (should (equal (youtube-gt-test--pages-served) 3))
@@ -1345,12 +1345,69 @@ requests it served in its `youtube-gt-test--pages-served' property."
               4711)))                   ; deliberately wrong
     (with-temp-buffer
       (org-mode)
-      (insert "#+YOUTUBE-GT_UPDATE: https://www.youtube.com/playlist?list=PL_TEST\n")
+      (insert "#+YOUTUBE-GT_LIST: https://www.youtube.com/playlist?list=PL_TEST\n")
       (goto-char (point-min))
       (youtube-gt-update-at-point)
       (should (equal (mapcar (lambda (r) (cdr (assoc 'index r)))
                              (youtube-gt-test--parsed-rows))
                      '("0" "1"))))))
+
+;;; Subtitles (WebVTT)
+
+(defconst youtube-gt-test--rolling-vtt
+  (concat "WEBVTT\nKind: captions\nLanguage: en\n\n"
+          "00:00:00.000 --> 00:00:02.990 align:start position:0%\n \n"
+          "Good<00:00:00.320><c> morning.</c><00:00:01.400><c> It's</c>\n\n"
+          "00:00:02.990 --> 00:00:03.000 align:start position:0%\n"
+          "Good morning. It's\n \n\n"
+          "00:00:03.000 --> 00:00:04.670 align:start position:0%\n"
+          "Good morning. It's\n"
+          "ah,<00:00:03.040><c> it's</c><00:00:03.280><c> good</c>\n")
+  "Excerpt of YouTube automatic captions: a rolling two-line window.")
+
+(ert-deftest youtube-gt-test/strip-vtt-tags ()
+  (with-temp-buffer
+    (insert youtube-gt-test--rolling-vtt)
+    (should (equal (youtube-gt-strip-vtt-tags (point-min) (point-max)) 12))
+    (should-not (string-match-p "<" (buffer-string)))
+    (should (string-match-p "^Good morning\\. It's$" (buffer-string)))
+    (should (string-match-p "^00:00:03\\.000 --> " (buffer-string)))))
+
+(ert-deftest youtube-gt-test/strip-vtt-tags-region-only ()
+  (with-temp-buffer
+    (insert "a<c>b</c>\nc<c>d</c>\n")
+    (should (equal (youtube-gt-strip-vtt-tags (point-min) 11) 2))
+    (should (equal (buffer-string) "ab\nc<c>d</c>\n"))))
+
+(ert-deftest youtube-gt-test/vtt-dedup-keeps-each-line-once ()
+  (should (equal (youtube-gt--vtt-dedup youtube-gt-test--rolling-vtt)
+                 (concat "WEBVTT\nKind: captions\nLanguage: en\n\n"
+                         "00:00:00.000 --> 00:00:02.990 align:start position:0%\n"
+                         "Good<00:00:00.320><c> morning.</c><00:00:01.400><c> It's</c>\n\n"
+                         "00:00:03.000 --> 00:00:04.670 align:start position:0%\n"
+                         "ah,<00:00:03.040><c> it's</c><00:00:03.280><c> good</c>\n"))))
+
+(ert-deftest youtube-gt-test/vtt-dedup-is-idempotent ()
+  (let ((once (youtube-gt--vtt-dedup youtube-gt-test--rolling-vtt)))
+    (should (equal (youtube-gt--vtt-dedup once) once))))
+
+(ert-deftest youtube-gt-test/vtt-dedup-same-after-strip ()
+  "Stripping before or after deduplicating gives the same result."
+  (let ((strip (lambda (s)
+                 (with-temp-buffer
+                   (insert s)
+                   (youtube-gt-strip-vtt-tags (point-min) (point-max))
+                   (buffer-string)))))
+    (should (equal (youtube-gt--vtt-dedup (funcall strip youtube-gt-test--rolling-vtt))
+                   (funcall strip (youtube-gt--vtt-dedup youtube-gt-test--rolling-vtt))))))
+
+(ert-deftest youtube-gt-test/dedup-vtt-lines-command ()
+  (with-temp-buffer
+    (insert youtube-gt-test--rolling-vtt)
+    (should (equal (youtube-gt-dedup-vtt-lines (point-min) (point-max)) 6))
+    (should (equal (buffer-string)
+                   (youtube-gt--vtt-dedup youtube-gt-test--rolling-vtt)))
+    (should (equal (youtube-gt-dedup-vtt-lines (point-min) (point-max)) 0))))
 
 (provide 'youtube-gt-test)
 ;;; youtube-gt-test.el ends here

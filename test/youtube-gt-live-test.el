@@ -111,7 +111,7 @@ Skips the test on network/API failure."
                  (lambda (_id &rest _) (cons (length fetched) fetched)))))
       (with-temp-buffer
         (org-mode)
-        (insert "#+YOUTUBE-GT_UPDATE: " youtube-gt-live-test/playlist-url "\n")
+        (insert "#+YOUTUBE-GT_LIST: " youtube-gt-live-test/playlist-url "\n")
         (insert (youtube-gt-live-test--seed-row "0" "watched" "important"
                                                 vid-a "seed-title-a") "\n")
         (insert (youtube-gt-live-test--seed-row "2" "todo" "review"
@@ -144,7 +144,7 @@ and its note intact."
                  (lambda (_id &rest _) (cons (length fetched) fetched)))))
       (with-temp-buffer
         (org-mode)
-        (insert "#+YOUTUBE-GT_UPDATE: " youtube-gt-live-test/playlist-url "\n")
+        (insert "#+YOUTUBE-GT_LIST: " youtube-gt-live-test/playlist-url "\n")
         (insert (youtube-gt-live-test--seed-row "0" "still-here" ""
                                                 kept-vid "seed-kept") "\n")
         (insert (youtube-gt-live-test--seed-row "99" "keepthis" "was-here"
@@ -184,7 +184,7 @@ without losing the tail annotations."
                  (lambda (_id &rest _) (cons (length fetched) fetched)))))
       (with-temp-buffer
         (org-mode)
-        (insert "#+YOUTUBE-GT_UPDATE: " youtube-gt-live-test/playlist-url "\n")
+        (insert "#+YOUTUBE-GT_LIST: " youtube-gt-live-test/playlist-url "\n")
         (insert (youtube-gt-live-test--seed-row
                  (number-to-string (- n 2)) "tail-note-a" ""
                  tail-a "seed-tail-a") "\n")
@@ -241,7 +241,7 @@ any video whose duration is unknown."
                (lambda (_id &rest _) (cons (length videos) videos))))
       (with-temp-buffer
         (org-mode)
-        (insert (format "#+YOUTUBE-GT_UPDATE: %s:min-length=%d\n"
+        (insert (format "#+YOUTUBE-GT_LIST: %s:min-length=%d\n"
                         youtube-gt-live-test/playlist-url threshold-min))
         (goto-char (point-min))
         (youtube-gt-update-at-point)
@@ -267,7 +267,7 @@ any video whose duration is unknown."
                  (lambda (_id &rest _) (cons (length fetched) fetched)))))
       (with-temp-buffer
         (org-mode)
-        (insert (format "#+YOUTUBE-GT_UPDATE: %s:offset=%d\n"
+        (insert (format "#+YOUTUBE-GT_LIST: %s:offset=%d\n"
                         youtube-gt-live-test/playlist-url offset))
         (youtube-gt-update-all)
         (let* ((rows (youtube-gt-live-test--parse-buffer-rows))

@@ -28,12 +28,12 @@
 ;;; Commentary:
 
 ;; This package provides functionality to scan org-mode files for
-;; #+YOUTUBE-GT_UPDATE: directives and generate/update tables with
+;; #+YOUTUBE-GT_LIST: directives and generate/update tables with
 ;; playlist video information using the YouTube Data API v3.
 ;;
 ;; Usage:
 ;;   1. Set your YouTube API key: M-x customize-variable youtube-gt-api-key
-;;   2. Add #+YOUTUBE-GT_UPDATE: <playlist-url> to your org file
+;;   2. Add #+YOUTUBE-GT_LIST: <playlist-url> to your org file
 ;;   3. Run M-x youtube-gt-update-all
 ;;
 ;; The generated table includes:
@@ -43,6 +43,11 @@
 ;;   - Publication date (ISO format)
 ;;   - Video URL (org link)
 ;;   - Video title
+;;
+;; It also cleans up YouTube subtitle (WebVTT) files:
+;; `youtube-gt-strip-vtt-tags' removes the word-timing and span tags,
+;; and `youtube-gt-dedup-vtt-lines' removes the lines automatic
+;; captions repeat from cue to cue.
 
 ;;; Code:
 
@@ -52,6 +57,8 @@
 (require 'iso8601)
 (require 'auth-source)
 (require 'cl-lib)
+(require 'seq)
+(require 'subr-x)
 
 ;;; Customization
 
@@ -86,7 +93,7 @@ Get one from https://console.developers.google.com/"
   :type 'string
   :group 'youtube-gt)
 
-(defcustom youtube-gt-directive "#+YOUTUBE-GT_UPDATE"
+(defcustom youtube-gt-directive "#+YOUTUBE-GT_LIST"
   "Org-mode directive used to mark playlist/channel URLs for updating.
 The directive should be followed by a colon and URL in org files."
   :type 'string
@@ -928,6 +935,108 @@ Scans for directives matching `youtube-gt-directive' and updates their tables."
         ;; Move past this directive to avoid re-processing
         (forward-line 1))
       (message "Updated %d playlist%s" count (if (= count 1) "" "s")))))
+
+;;; Subtitle (WebVTT) Functions
+
+(defconst youtube-gt--vtt-tag-regexp "<[^>]+>"
+  "Regexp matching a WebVTT markup tag.
+Covers word-timing tags such as `<00:00:03.040>' and span tags such
+as `<c>', `<c.colorE5E5E5>' and `</c>'.")
+
+(defun youtube-gt--vtt-line-text (line)
+  "Return the caption text of LINE: tags removed, whitespace trimmed."
+  (string-trim (replace-regexp-in-string youtube-gt--vtt-tag-regexp "" line)))
+
+;;;###autoload
+(defun youtube-gt-strip-vtt-tags (beg end)
+  "Remove WebVTT markup tags from the text between BEG and END.
+Interactively, act on the region when it is active and on the whole
+buffer otherwise.  Removes word-timing tags such as `<00:00:03.040>'
+and span tags such as `<c>' and `</c>'; cue timing lines and the
+caption text itself are left alone.  Return the number of tags
+removed, which is also reported when called interactively."
+  (interactive (if (use-region-p)
+                   (list (region-beginning) (region-end))
+                 (list (point-min) (point-max))))
+  (let ((count (or (save-excursion
+                     (replace-regexp-in-region
+                      youtube-gt--vtt-tag-regexp "" beg end))
+                   0)))
+    (when (called-interactively-p 'any)
+      (message "Removed %d VTT tag%s" count (if (= count 1) "" "s")))
+    count))
+
+(defun youtube-gt--vtt-dedup-block (prev block)
+  "Drop the caption lines of VTT BLOCK that repeat earlier text.
+BLOCK is a list of lines; PREV is the text of the last caption line
+kept so far, tags stripped.  A line is dropped when it is blank or its
+text equals the last kept line's.  Return (PREV . LINES), with PREV
+updated and LINES the lines to keep: nil for a cue left with no
+caption text.  Blocks without a `-->' timing line (the WEBVTT header,
+NOTE, STYLE) are kept unchanged."
+  (let ((timing (cl-position-if (lambda (line) (string-search "-->" line))
+                                block)))
+    (if (not timing)
+        (cons prev block)
+      (let ((kept (seq-reduce
+                   (lambda (acc line)
+                     (let ((text (youtube-gt--vtt-line-text line)))
+                       (if (or (string-empty-p text) (equal text (car acc)))
+                           acc
+                         (cons text (cons line (cdr acc))))))
+                   (seq-drop block (1+ timing))
+                   (list prev))))
+        (cons (car kept)
+              (and (cdr kept)
+                   (append (seq-take block (1+ timing))
+                           (reverse (cdr kept)))))))))
+
+(defun youtube-gt--vtt-dedup (text)
+  "Return VTT TEXT with repeated caption lines removed.
+YouTube's automatic captions use a rolling two-line window: each line
+is shown again as the first line of the next cue, and again in a short
+\"hold\" cue between the two.  Every caption line is kept once, at its
+first appearance, and cues left with no text are dropped together
+with their timing line.  See `youtube-gt--vtt-dedup-block'."
+  (let* ((blocks (mapcar (lambda (block) (split-string block "\n"))
+                         (split-string (string-trim-right text "\n+") "\n\n+")))
+         (result (seq-reduce
+                  (lambda (acc block)
+                    (let ((r (youtube-gt--vtt-dedup-block (car acc) block)))
+                      (cons (car r)
+                            (if (cdr r)
+                                (cons (string-join (cdr r) "\n") (cdr acc))
+                              (cdr acc)))))
+                  blocks
+                  (list nil))))
+    (concat (string-join (reverse (cdr result)) "\n\n")
+            (if (string-suffix-p "\n" text) "\n" ""))))
+
+;;;###autoload
+(defun youtube-gt-dedup-vtt-lines (beg end)
+  "Remove repeated caption lines from the WebVTT text between BEG and END.
+Interactively, act on the region when it is active and on the whole
+buffer otherwise.  YouTube's automatic captions repeat every line in
+the following cues; this keeps each line once, at its first cue, and
+deletes cues left empty.  The result is still WebVTT.  Lines are
+compared with their markup tags stripped, so it works before or after
+`youtube-gt-strip-vtt-tags'.  Return the number of lines removed,
+which is also reported when called interactively."
+  (interactive (if (use-region-p)
+                   (list (region-beginning) (region-end))
+                 (list (point-min) (point-max))))
+  (let* ((old     (buffer-substring-no-properties beg end))
+         (new     (youtube-gt--vtt-dedup old))
+         (removed (- (length (split-string old "\n"))
+                     (length (split-string new "\n")))))
+    (unless (string= old new)
+      (save-excursion
+        (goto-char beg)
+        (delete-region beg end)
+        (insert new)))
+    (when (called-interactively-p 'any)
+      (message "Removed %d line%s" removed (if (= removed 1) "" "s")))
+    removed))
 
 (provide 'youtube-gt)
 

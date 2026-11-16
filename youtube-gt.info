@@ -28,14 +28,14 @@ address of the playlist, a regular expression that the title must match
 (newest 10 in this case).  There are other query parameters (see
 documentation below).
 
-     #+YOUTUBE-GT_UPDATE: https://www.youtube.com/@CBCNews/videos  :match="About That"  :newest=10
+     #+YOUTUBE-GT_LIST: https://www.youtube.com/@CBCNews/videos  :match="About That"  :newest=10
 
    Then you run the command: ‘youtube-gt-update-all’ then it add below a
 list of videos that match the :match and :newest expressions.  The
 columns are: number of video in the playlist, user column, user column,
 length, date of publication, link, and title.
 
-     #+YOUTUBE-GT_UPDATE: https://www.youtube.com/@CBCNews/videos  :match="About That"  :newest=10
+     #+YOUTUBE-GT_LIST: https://www.youtube.com/@CBCNews/videos  :match="About That"  :newest=10
      | 19638 |                 |    |  4:39 | 2026-08-28 | [[https://www.youtube.com/watch?v=k4TrxKiCf_8][k4TrxKiCf_8]] | Will Bessent's bond market intervention make U.S. inflation worse? : About That |
      | 19679 |                 |    |  2:57 | 2026-08-31 | [[https://www.youtube.com/watch?v=xbxQ4WtQJAk][xbxQ4WtQJAk]] | Can Iran really launch sea mines from rockets? : About That                     |
      | 19701 |                 |    |  2:58 | 2026-09-01 | [[https://www.youtube.com/watch?v=abQPVmJq4JA][abQPVmJq4JA]] | Canada poaches top American talent : About That                                 |
@@ -58,6 +58,7 @@ playlist.
 * Installation::
 * Usage::
 * Table Format::
+* Subtitle Files::
 * Configuration::
 * Requirements::
 * API Quota::
@@ -123,6 +124,8 @@ Features
      of about 800.
    • Works uniformly on individual playlists and on whole channels
      (‘@handle’ URLs are resolved to the channel's uploads playlist).
+   • Cleans up YouTube subtitle (WebVTT) files; see *note Subtitle
+     Files::.
 
 
 File: youtube-gt.info,  Node: Installation,  Next: Usage,  Prev: Features,  Up: Top
@@ -204,20 +207,20 @@ File: youtube-gt.info,  Node: 1 Add Playlist References,  Next: 2 Generate/Updat
 1. Add Playlist References
 ==========================
 
-In an org-mode file, add a ‘#+YOUTUBE-GT_UPDATE:’ directive with a
+In an org-mode file, add a ‘#+YOUTUBE-GT_LIST:’ directive with a
 playlist URL or channel URL:
 
    *Playlist URL:*
 
      * My Playlist
 
-     #+YOUTUBE-GT_UPDATE: https://www.youtube.com/playlist?list=PLPdNX2arS9MYUGoIp0qogtHZ3fXu46GQt
+     #+YOUTUBE-GT_LIST: https://www.youtube.com/playlist?list=PLPdNX2arS9MYUGoIp0qogtHZ3fXu46GQt
 
    *Channel URL (all uploads):*
 
      * Channel Videos
 
-     #+YOUTUBE-GT_UPDATE: https://www.youtube.com/@mynameisandong/videos
+     #+YOUTUBE-GT_LIST: https://www.youtube.com/@mynameisandong/videos
 
    This fetches all uploaded videos from the channel's uploads playlist.
 
@@ -255,19 +258,19 @@ match".
 
      * Recent long videos (skip first 100, keep >= 30 minutes)
 
-     #+YOUTUBE-GT_UPDATE: https://www.youtube.com/playlist?list=PLPdNX2arS9MYUGoIp0qogtHZ3fXu46GQt:offset=100:min-length=30
+     #+YOUTUBE-GT_LIST: https://www.youtube.com/playlist?list=PLPdNX2arS9MYUGoIp0qogtHZ3fXu46GQt:offset=100:min-length=30
 
      * One segment of a news channel, this year only
 
-     #+YOUTUBE-GT_UPDATE: https://www.youtube.com/@CBCNews/videos :since=20260101 :match="About That"
+     #+YOUTUBE-GT_LIST: https://www.youtube.com/@CBCNews/videos :since=20260101 :match="About That"
 
      * The 20 most recent uploads of a very large channel
 
-     #+YOUTUBE-GT_UPDATE: https://www.youtube.com/@CBCNews/videos :newest=20
+     #+YOUTUBE-GT_LIST: https://www.youtube.com/@CBCNews/videos :newest=20
 
      * The 20 most recent "About That" segments
 
-     #+YOUTUBE-GT_UPDATE: https://www.youtube.com/@CBCNews/videos :newest=20 :match="About That"
+     #+YOUTUBE-GT_LIST: https://www.youtube.com/@CBCNews/videos :newest=20 :match="About That"
 
    That last directive is the main use of ‘:newest’.  ‘@CBCNews’ has
 about 20,000 videos, and the three ways of requesting one recurring
@@ -346,13 +349,13 @@ File: youtube-gt.info,  Node: 2 Generate/Update Tables,  Next: 3 Add Manual Note
 
 Two interactive commands are available:
 
-   • ‘M-x youtube-gt-update-all’ — update every ‘#+YOUTUBE-GT_UPDATE:’
+   • ‘M-x youtube-gt-update-all’ — update every ‘#+YOUTUBE-GT_LIST:’
      directive in the current buffer.
    • ‘M-x youtube-gt-update-at-point’ — update only the single directive
      associated with point.  Two positions are recognized:
-       1. Point is on the ‘#+YOUTUBE-GT_UPDATE:’ line itself.
+       1. Point is on the ‘#+YOUTUBE-GT_LIST:’ line itself.
        2. Point is anywhere inside a table whose immediately-preceding
-          line is a ‘#+YOUTUBE-GT_UPDATE:’ directive.
+          line is a ‘#+YOUTUBE-GT_LIST:’ directive.
 
      Any other position, or a table not directly bound to a directive
      (e.g.  a blank line intervenes), signals a ‘user-error’.  The
@@ -361,7 +364,7 @@ Two interactive commands are available:
      playlist's update.  Useful in buffers with many playlists where a
      full-buffer update would be slow or burn extra API quota.
 
-   To make ‘C-c C-c’ on a ‘#+YOUTUBE-GT_UPDATE:’ line update that
+   To make ‘C-c C-c’ on a ‘#+YOUTUBE-GT_LIST:’ line update that
 directive, add ‘youtube-gt-ctrl-c-ctrl-c’ to ‘org-ctrl-c-ctrl-c-hook’:
 
      (add-hook 'org-ctrl-c-ctrl-c-hook #'youtube-gt-ctrl-c-ctrl-c)
@@ -372,7 +375,7 @@ meaning (in a table, it realigns).
 
    Either command generates a table below its directive:
 
-     #+YOUTUBE-GT_UPDATE: https://www.youtube.com/playlist?list=PLPdNX2arS9MYUGoIp0qogtHZ3fXu46GQt
+     #+YOUTUBE-GT_LIST: https://www.youtube.com/playlist?list=PLPdNX2arS9MYUGoIp0qogtHZ3fXu46GQt
      | 0  |  |  |  7:13 | 2024-01-15 | [[https://www.youtube.com/watch?v=TOg98tz6ZZM][TOg98tz6ZZM]] | Video Title Here |
      | 1  |  |  | 12:45 | 2024-01-20 | [[https://www.youtube.com/watch?v=abc123][abc123]]          | Another Video    |
 
@@ -415,7 +418,7 @@ File: youtube-gt.info,  Node: 4 Update Behavior,  Prev: 3 Add Manual Notes,  Up:
      columns stay sized to their contents.
 
 
-File: youtube-gt.info,  Node: Table Format,  Next: Configuration,  Prev: Usage,  Up: Top
+File: youtube-gt.info,  Node: Table Format,  Next: Subtitle Files,  Prev: Usage,  Up: Top
 
 Table Format
 ************
@@ -431,7 +434,53 @@ Column   Description                                   Example
 7        Video title                                   ‘Video Title Here’
 
 
-File: youtube-gt.info,  Node: Configuration,  Next: Requirements,  Prev: Table Format,  Up: Top
+File: youtube-gt.info,  Node: Subtitle Files,  Next: Configuration,  Prev: Table Format,  Up: Top
+
+Subtitle Files
+**************
+
+Two commands clean up a WebVTT (‘.vtt’) subtitle file such as the ones
+‘yt-dlp --write-auto-sub’ downloads.  Both act on the region when one is
+active and on the whole buffer otherwise, and both return how many
+things they removed.  Neither needs an API key.
+
+   • ‘M-x youtube-gt-strip-vtt-tags’ - remove the markup tags: the
+     word-timing tags such as ‘<00:00:03.040>’, which mark when each
+     word is spoken, and the span tags ‘<c>’ / ‘</c>’ around each word.
+     Cue timing lines and caption text are kept.
+   • ‘M-x youtube-gt-dedup-vtt-lines’ - remove repeated caption lines.
+     YouTube's automatic captions use a rolling two-line window: each
+     line is shown again as the first line of the next cue, and again in
+     a short "hold" cue between the two.  This keeps each line once, at
+     its first cue, and deletes cues left empty, so the result is still
+     WebVTT.  Lines are compared with their tags stripped, so the two
+     commands can run in either order.
+
+   A caption line that really is said twice in a row is also removed:
+the repeat cannot be told apart from the rolling window.
+
+   Running both on an automatic-caption file turns
+
+     00:00:00.000 --> 00:00:02.990 align:start position:0%
+     Good<00:00:00.320><c> morning.</c><00:00:01.400><c> It's</c>
+
+     00:00:02.990 --> 00:00:03.000 align:start position:0%
+     Good morning. It's
+
+     00:00:03.000 --> 00:00:04.670 align:start position:0%
+     Good morning. It's
+     ah,<00:00:03.040><c> it's</c><00:00:03.280><c> good</c>
+
+   into
+
+     00:00:00.000 --> 00:00:02.990 align:start position:0%
+     Good morning. It's
+
+     00:00:03.000 --> 00:00:04.670 align:start position:0%
+     ah, it's good
+
+
+File: youtube-gt.info,  Node: Configuration,  Next: Requirements,  Prev: Subtitle Files,  Up: Top
 
 Configuration
 *************
@@ -466,10 +515,10 @@ Directive Prefix
 ================
 
 The line prefix scanned in each buffer.  Change it if
-‘#+YOUTUBE-GT_UPDATE:’ collides with something else in your setup;
+‘#+YOUTUBE-GT_LIST:’ collides with something else in your setup;
 existing directives in your files must be renamed to match.
 
-     (setq youtube-gt-directive "#+YOUTUBE-GT_UPDATE")  ; Default
+     (setq youtube-gt-directive "#+YOUTUBE-GT_LIST")  ; Default
 
 
 File: youtube-gt.info,  Node: Authinfo Lookup Coordinates,  Prev: Directive Prefix,  Up: Configuration
@@ -552,7 +601,7 @@ Table not updating
 Ensure:
 
   1. You're running the command in an org-mode buffer
-  2. The ‘#+YOUTUBE-GT_UPDATE:’ line has a valid playlist URL
+  2. The ‘#+YOUTUBE-GT_LIST:’ line has a valid playlist URL
   3. Your internet connection is working
 
 
@@ -591,30 +640,31 @@ option) any later version.  See ‘LICENSE’ for details.
 
 Tag Table:
 Node: Top223
-Node: Features4567
-Node: Installation6252
-Node: 1 Get a YouTube API Key6523
-Node: 2 Install the Package6901
-Node: 3 Configure API Key7190
-Node: Usage7810
-Node: 1 Add Playlist References8120
-Node: 2 Generate/Update Tables14536
-Node: 3 Add Manual Notes16422
-Node: 4 Update Behavior16888
-Node: Table Format18112
-Node: Configuration18920
-Node: API Key19151
-Node: Max Results Per Request19308
-Node: Directive Prefix19529
-Node: Authinfo Lookup Coordinates19955
-Node: Requirements20379
-Node: API Quota20595
-Node: Troubleshooting21148
-Node: ``YouTube API key not set''21373
-Node: ``YouTube API error ...''21616
-Node: Table not updating22018
-Node: Info manual22336
-Node: License23045
+Node: Features4582
+Node: Installation6350
+Node: 1 Get a YouTube API Key6621
+Node: 2 Install the Package6999
+Node: 3 Configure API Key7288
+Node: Usage7908
+Node: 1 Add Playlist References8218
+Node: 2 Generate/Update Tables14620
+Node: 3 Add Manual Notes16496
+Node: 4 Update Behavior16962
+Node: Table Format18186
+Node: Subtitle Files18995
+Node: Configuration20851
+Node: API Key21084
+Node: Max Results Per Request21241
+Node: Directive Prefix21462
+Node: Authinfo Lookup Coordinates21884
+Node: Requirements22308
+Node: API Quota22524
+Node: Troubleshooting23077
+Node: ``YouTube API key not set''23302
+Node: ``YouTube API error ...''23545
+Node: Table not updating23947
+Node: Info manual24263
+Node: License24972
 
 End Tag Table
 

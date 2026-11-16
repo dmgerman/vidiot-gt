@@ -18,14 +18,14 @@ You add the following line to a youtube file. It indicates the address of the pl
 There are other query parameters (see documentation below).
 
 #+begin_example
-,#+YOUTUBE-GT_UPDATE: https://www.youtube.com/@CBCNews/videos  :match="About That"  :newest=10
+,#+YOUTUBE-GT_LIST: https://www.youtube.com/@CBCNews/videos  :match="About That"  :newest=10
 #+end_example
 
 Then you run the command: ~youtube-gt-update-all~ then it add below a list of videos that match the :match and :newest expressions. The columns are: number of video in the playlist,
 user column, user column, length, date of publication, link, and title.
 
 #+begin_example
-,#+YOUTUBE-GT_UPDATE: https://www.youtube.com/@CBCNews/videos  :match="About That"  :newest=10
+,#+YOUTUBE-GT_LIST: https://www.youtube.com/@CBCNews/videos  :match="About That"  :newest=10
 | 19638 |                 |    |  4:39 | 2026-08-28 | [[https://www.youtube.com/watch?v=k4TrxKiCf_8][k4TrxKiCf_8]] | Will Bessent's bond market intervention make U.S. inflation worse? : About That |
 | 19679 |                 |    |  2:57 | 2026-08-31 | [[https://www.youtube.com/watch?v=xbxQ4WtQJAk][xbxQ4WtQJAk]] | Can Iran really launch sea mines from rockets? : About That                     |
 | 19701 |                 |    |  2:58 | 2026-09-01 | [[https://www.youtube.com/watch?v=abQPVmJq4JA][abQPVmJq4JA]] | Canada poaches top American talent : About That                                 |
@@ -67,6 +67,7 @@ while allowing you to update the playlist.
   of about 800.
 - Works uniformly on individual playlists and on whole channels
   (=@handle= URLs are resolved to the channel's uploads playlist).
+- Cleans up YouTube subtitle (WebVTT) files; see [[*Subtitle Files]].
 
 * Installation
 
@@ -118,7 +119,7 @@ M-x customize-variable RET youtube-gt-api-key RET
 
 ** 1. Add Playlist References
 
-In an org-mode file, add a =#+YOUTUBE-GT_UPDATE:= directive with a
+In an org-mode file, add a =#+YOUTUBE-GT_LIST:= directive with a
 playlist URL or channel URL:
 
 *Playlist URL:*
@@ -126,7 +127,7 @@ playlist URL or channel URL:
 #+begin_src org
 ,* My Playlist
 
-,#+YOUTUBE-GT_UPDATE: https://www.youtube.com/playlist?list=PLPdNX2arS9MYUGoIp0qogtHZ3fXu46GQt
+,#+YOUTUBE-GT_LIST: https://www.youtube.com/playlist?list=PLPdNX2arS9MYUGoIp0qogtHZ3fXu46GQt
 #+end_src
 
 *Channel URL (all uploads):*
@@ -134,7 +135,7 @@ playlist URL or channel URL:
 #+begin_src org
 ,* Channel Videos
 
-,#+YOUTUBE-GT_UPDATE: https://www.youtube.com/@mynameisandong/videos
+,#+YOUTUBE-GT_LIST: https://www.youtube.com/@mynameisandong/videos
 #+end_src
 
 This fetches all uploaded videos from the channel's uploads playlist.
@@ -174,19 +175,19 @@ Parameters can be combined in any order:
 #+begin_src org
 ,* Recent long videos (skip first 100, keep >= 30 minutes)
 
-,#+YOUTUBE-GT_UPDATE: https://www.youtube.com/playlist?list=PLPdNX2arS9MYUGoIp0qogtHZ3fXu46GQt:offset=100:min-length=30
+,#+YOUTUBE-GT_LIST: https://www.youtube.com/playlist?list=PLPdNX2arS9MYUGoIp0qogtHZ3fXu46GQt:offset=100:min-length=30
 
 ,* One segment of a news channel, this year only
 
-,#+YOUTUBE-GT_UPDATE: https://www.youtube.com/@CBCNews/videos :since=20260101 :match="About That"
+,#+YOUTUBE-GT_LIST: https://www.youtube.com/@CBCNews/videos :since=20260101 :match="About That"
 
 ,* The 20 most recent uploads of a very large channel
 
-,#+YOUTUBE-GT_UPDATE: https://www.youtube.com/@CBCNews/videos :newest=20
+,#+YOUTUBE-GT_LIST: https://www.youtube.com/@CBCNews/videos :newest=20
 
 ,* The 20 most recent "About That" segments
 
-,#+YOUTUBE-GT_UPDATE: https://www.youtube.com/@CBCNews/videos :newest=20 :match="About That"
+,#+YOUTUBE-GT_LIST: https://www.youtube.com/@CBCNews/videos :newest=20 :match="About That"
 #+end_src
 
 That last directive is the main use of =:newest=.  =@CBCNews= has
@@ -263,13 +264,13 @@ table for the whole unfiltered playlist.  Refused forms include:
 
 Two interactive commands are available:
 
-- =M-x youtube-gt-update-all= — update every =#+YOUTUBE-GT_UPDATE:=
+- =M-x youtube-gt-update-all= — update every =#+YOUTUBE-GT_LIST:=
   directive in the current buffer.
 - =M-x youtube-gt-update-at-point= — update only the single directive
   associated with point.  Two positions are recognized:
-  1. Point is on the =#+YOUTUBE-GT_UPDATE:= line itself.
+  1. Point is on the =#+YOUTUBE-GT_LIST:= line itself.
   2. Point is anywhere inside a table whose immediately-preceding
-     line is a =#+YOUTUBE-GT_UPDATE:= directive.
+     line is a =#+YOUTUBE-GT_LIST:= directive.
 
   Any other position, or a table not directly bound to a directive
   (e.g. a blank line intervenes), signals a =user-error=.  The
@@ -278,7 +279,7 @@ Two interactive commands are available:
   playlist's update.  Useful in buffers with many playlists where a
   full-buffer update would be slow or burn extra API quota.
 
-To make =C-c C-c= on a =#+YOUTUBE-GT_UPDATE:= line update that
+To make =C-c C-c= on a =#+YOUTUBE-GT_LIST:= line update that
 directive, add =youtube-gt-ctrl-c-ctrl-c= to =org-ctrl-c-ctrl-c-hook=:
 
 #+begin_src emacs-lisp
@@ -292,7 +293,7 @@ a table, it realigns).
 Either command generates a table below its directive:
 
 #+begin_src org
-,#+YOUTUBE-GT_UPDATE: https://www.youtube.com/playlist?list=PLPdNX2arS9MYUGoIp0qogtHZ3fXu46GQt
+,#+YOUTUBE-GT_LIST: https://www.youtube.com/playlist?list=PLPdNX2arS9MYUGoIp0qogtHZ3fXu46GQt
 | 0  |  |  |  7:13 | 2024-01-15 | [[https://www.youtube.com/watch?v=TOg98tz6ZZM][TOg98tz6ZZM]] | Video Title Here |
 | 1  |  |  | 12:45 | 2024-01-20 | [[https://www.youtube.com/watch?v=abc123][abc123]]          | Another Video    |
 #+end_src
@@ -340,6 +341,52 @@ These notes are *preserved* on every update, from either command.
 | 6      | Video URL (org link with video ID as label)      | =[[https://...][abc123]]= |
 | 7      | Video title                                      | =Video Title Here=        |
 
+* Subtitle Files
+
+Two commands clean up a WebVTT (=.vtt=) subtitle file such as the
+ones =yt-dlp --write-auto-sub= downloads.  Both act on the region
+when one is active and on the whole buffer otherwise, and both return
+how many things they removed.  Neither needs an API key.
+
+- =M-x youtube-gt-strip-vtt-tags= -- remove the markup tags: the
+  word-timing tags such as =<00:00:03.040>=, which mark when each
+  word is spoken, and the span tags =<c>= / =</c>= around each word.
+  Cue timing lines and caption text are kept.
+- =M-x youtube-gt-dedup-vtt-lines= -- remove repeated caption lines.
+  YouTube's automatic captions use a rolling two-line window: each
+  line is shown again as the first line of the next cue, and again
+  in a short "hold" cue between the two.  This keeps each line once,
+  at its first cue, and deletes cues left empty, so the result is
+  still WebVTT.  Lines are compared with their tags stripped, so the
+  two commands can run in either order.
+
+A caption line that really is said twice in a row is also removed:
+the repeat cannot be told apart from the rolling window.
+
+Running both on an automatic-caption file turns
+
+#+begin_example
+00:00:00.000 --> 00:00:02.990 align:start position:0%
+Good<00:00:00.320><c> morning.</c><00:00:01.400><c> It's</c>
+
+00:00:02.990 --> 00:00:03.000 align:start position:0%
+Good morning. It's
+
+00:00:03.000 --> 00:00:04.670 align:start position:0%
+Good morning. It's
+ah,<00:00:03.040><c> it's</c><00:00:03.280><c> good</c>
+#+end_example
+
+into
+
+#+begin_example
+00:00:00.000 --> 00:00:02.990 align:start position:0%
+Good morning. It's
+
+00:00:03.000 --> 00:00:04.670 align:start position:0%
+ah, it's good
+#+end_example
+
 * Configuration
 
 ** API Key
@@ -357,11 +404,11 @@ These notes are *preserved* on every update, from either command.
 ** Directive Prefix
 
 The line prefix scanned in each buffer.  Change it if
-=#+YOUTUBE-GT_UPDATE:= collides with something else in your setup;
+=#+YOUTUBE-GT_LIST:= collides with something else in your setup;
 existing directives in your files must be renamed to match.
 
 #+begin_src elisp
-(setq youtube-gt-directive "#+YOUTUBE-GT_UPDATE")  ; Default
+(setq youtube-gt-directive "#+YOUTUBE-GT_LIST")  ; Default
 #+end_src
 
 ** Authinfo Lookup Coordinates
@@ -413,7 +460,7 @@ Check that:
 Ensure:
 
 1. You're running the command in an org-mode buffer
-2. The =#+YOUTUBE-GT_UPDATE:= line has a valid playlist URL
+2. The =#+YOUTUBE-GT_LIST:= line has a valid playlist URL
 3. Your internet connection is working
 
 * Info manual
