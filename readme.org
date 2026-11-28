@@ -165,6 +165,8 @@ space).  Five parameters are recognized:
 - =:since=DATE= — keep only videos published on =DATE= or later.
   =DATE= is written =YYYYMMDD= or =YYYY-MM-DD=.  Videos with an
   unknown publication date are excluded.
+- =:scraped=TIME= — written by vidiot-gt, not by you: when the list
+  was last scraped.  See /Refreshing since the last scrape/ below.
 - =:match=REGEXP= — keep only videos whose title matches =REGEXP=, an
   Emacs regular expression matched case-insensitively.  Quote the
   value (=:match="About That"=) whenever it contains spaces; a value
@@ -321,6 +323,43 @@ These notes are *preserved* on every update, from either command.
 
 ** 4. Update Behavior
 
+*Refreshing since the last scrape*
+
+After every successful update vidiot-gt records the time on the
+directive line, as a =:scraped= parameter in UTC:
+
+#+begin_src org
+,#+VIDIOT-GT_LIST: https://www.youtube.com/@CBCNews/videos :newest=10 :scraped=2026-11-28T01:53:44Z
+#+end_src
+
+The next update fetches only what is newer than that time:
+
+- On a channel, fetching stops at the first page whose videos were all
+  uploaded more than =vidiot-gt-scrape-margin= (a day) before the
+  last scrape.  A refresh usually costs one page.
+- The existing rows are kept as they are, and the new videos are
+  added.  A video older than the last scrape that the table does not
+  have is not added: it was left out before, by =:newest= or a filter.
+- The filters apply to the whole table, existing rows included: after
+  you change =:match= or =:newest=, rows that no longer qualify are
+  removed (annotated rows are kept, as always).
+- Durations are looked up only for new videos that pass =:match= and
+  =:since=.
+- An ordinary playlist is not in date order, so every page of it is
+  still fetched; only the duration lookups are saved.
+- A failed update leaves both the table and =:scraped= unchanged.
+
+A directive without =:scraped= gets a full scrape.  To scrape a list
+in full again, use a prefix argument: =C-u M-x vidiot-gt-update-at-point=,
+=C-u M-x vidiot-gt-update-all=, or =C-u C-c C-c= on the directive.  A
+full scrape refreshes every row's title, date and duration, drops rows
+the playlist no longer has (unless annotated), and renumbers rows
+from their current playlist positions.  A refresh does none of that,
+so a video deleted or renamed after it was added is only noticed by a
+full scrape.
+
+*Every update*
+
 - New videos are added with their playlist positions as indices.
 - Existing videos retain their manual notes.
 - A row that is no longer fetched --- because it was filtered out by a
@@ -335,7 +374,8 @@ These notes are *preserved* on every update, from either command.
   it was last fetched.  If the playlist changes, that number can
   become inaccurate, or duplicate the index of a fetched row; the
   fetched row's index is the accurate one.
-- Video metadata (title, date, duration) is refreshed on every update.
+- Video metadata (title, date, duration) is refreshed on a full
+  scrape; a refresh keeps the existing rows as they are.
 - The table is realigned (=org-table-align=) after every update, so
   columns stay sized to their contents.
 
@@ -419,6 +459,16 @@ existing directives in your files must be renamed to match.
 
 #+begin_src elisp
 (setq vidiot-gt-directive "#+VIDIOT-GT_LIST")  ; Default
+#+end_src
+
+** Scrape Margin
+
+How far before the last scrape a refresh still looks, in seconds.  A
+larger margin catches videos the API reports late, at the cost of an
+occasional extra page.
+
+#+begin_src elisp
+(setq vidiot-gt-scrape-margin 86400)  ; Default: one day
 #+end_src
 
 ** Authinfo Lookup Coordinates

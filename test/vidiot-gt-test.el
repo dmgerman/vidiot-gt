@@ -1204,11 +1204,12 @@ so an unrelated table further down was parsed, deleted, and replaced."
       (insert "\n")
       (insert "#+VIDIOT-GT_LIST: https://www.youtube.com/playlist?list=PL_TWO\n")
       (vidiot-gt-update-all)
-      ;; Each directive is followed by its own two-row table.
+      ;; Each directive (which now ends with its scrape time) is
+      ;; followed by its own two-row table.
       (should (equal (length (vidiot-gt-test--parsed-rows)) 4))
       (goto-char (point-min))
-      (should (re-search-forward "PL_ONE\n| 0 .*\n| 1 .*\n" nil t))
-      (should (re-search-forward "PL_TWO\n| 0 .*\n| 1 .*\n" nil t)))))
+      (should (re-search-forward "PL_ONE :scraped=[^\n]*\n| 0 .*\n| 1 .*\n" nil t))
+      (should (re-search-forward "PL_TWO :scraped=[^\n]*\n| 0 .*\n| 1 .*\n" nil t)))))
 
 ;;; :newest filter
 
@@ -1454,6 +1455,319 @@ requests it served in its `vidiot-gt-test--pages-served' property."
     (should (equal (buffer-string)
                    (vidiot-gt--vtt-dedup vidiot-gt-test--rolling-vtt)))
     (should (equal (vidiot-gt-dedup-vtt-lines (point-min) (point-max)) 0))))
+
+;;; Scrape timestamp and incremental refresh
+
+(defun vidiot-gt-test--scrape-stub (pages total)
+  "Return a `vidiot-gt--fetch-json' replacement serving PAGES in order.
+PAGES is a list of lists of (ID ADDED TITLE), newest page first.
+ADDED is the full timestamp the item was added to the playlist, which
+for a channel's uploads is also its publication time.  TOTAL is the
+reported playlist size.  Every video gets a 10-minute duration.
+
+The closure records the playlistItems pages it served and the video
+IDs whose durations were asked for, readable with
+`vidiot-gt-test--scrape-log'."
+  (let ((remaining pages))
+    (put 'vidiot-gt-test--scrape-log 'pages 0)
+    (put 'vidiot-gt-test--scrape-log 'duration-ids nil)
+    (lambda (url)
+      (cond
+       ((string-match-p "/playlistItems" url)
+        (let ((page (car remaining))
+              (more (cdr remaining)))
+          (setq remaining more)
+          (put 'vidiot-gt-test--scrape-log 'pages
+               (1+ (get 'vidiot-gt-test--scrape-log 'pages)))
+          `((pageInfo . ((totalResults . ,total)))
+            ,@(when more '((nextPageToken . "NEXT")))
+            (items . ,(mapcar (lambda (spec)
+                                (vidiot-gt-test--playlist-item
+                                 (nth 0 spec) (nth 2 spec) (nth 1 spec)))
+                              page)))))
+       ((string-match "/videos.*[?&]id=\\([^&]+\\)" url)
+        (let ((ids (split-string (url-unhex-string (match-string 1 url)) ",")))
+          (put 'vidiot-gt-test--scrape-log 'duration-ids
+               (append (get 'vidiot-gt-test--scrape-log 'duration-ids) ids))
+          `((items . ,(mapcar (lambda (id)
+                                `((id . ,id) (contentDetails . ((duration . "PT10M")))))
+                              ids)))))
+       (t (error "vidiot-gt-test: unexpected URL %s" url))))))
+
+(defun vidiot-gt-test--scrape-log (key)
+  "Return what the last scrape stub recorded under KEY.
+KEY is `pages' (playlistItems pages served) or `duration-ids'."
+  (get 'vidiot-gt-test--scrape-log key))
+
+(defun vidiot-gt-test--row-line (index note vid title &optional published)
+  "Return an org table line for a row: INDEX, NOTE, VID, TITLE, PUBLISHED."
+  (format "| %s | %s |  | 10:00 | %s | [[https://www.youtube.com/watch?v=%s][%s]] | %s |"
+          index note (or published "2026-11-01") vid vid title))
+
+(defmacro vidiot-gt-test--with-scrape (pages total &rest body)
+  "Run BODY with the API stubbed to serve PAGES (see the scrape stub).
+The channel `@x' resolves to the uploads playlist `UUx', and the
+current time is 2026-11-28T02:00:00Z."
+  (declare (indent 2))
+  `(cl-letf (((symbol-function 'vidiot-gt--get-api-key) (lambda () "FAKE"))
+             ((symbol-function 'vidiot-gt--fetch-uploads-playlist-id)
+              (lambda (_handle) "UUx"))
+             ((symbol-function 'vidiot-gt--now)
+              (lambda () "2026-11-28T02:00:00Z"))
+             ((symbol-function 'vidiot-gt--fetch-json)
+              (vidiot-gt-test--scrape-stub ,pages ,total)))
+     ,@body))
+
+(defun vidiot-gt-test--sorted-ids ()
+  "Return the video IDs of every table row in the buffer, sorted."
+  (sort (mapcar (lambda (r) (cdr (assoc 'video-id r)))
+                (vidiot-gt-test--parsed-rows))
+        #'string<))
+
+(defun vidiot-gt-test--first-line ()
+  "Return the first line of the current buffer."
+  (save-excursion
+    (goto-char (point-min))
+    (buffer-substring-no-properties (point) (line-end-position))))
+
+(ert-deftest vidiot-gt-test/scraped-param-parses ()
+  "`:scraped=' takes a UTC timestamp and sits with the other parameters."
+  (should (equal (vidiot-gt--parse-directive-args
+                  "https://www.youtube.com/@x :newest=5 :scraped=2026-11-28T01:30:00Z")
+                 '("https://www.youtube.com/@x"
+                   ((newest . 5) (scraped . "2026-11-28T01:30:00Z"))))))
+
+(ert-deftest vidiot-gt-test/scraped-param-rejects-bad-values ()
+  "A timestamp that is malformed, out of range or not UTC is refused."
+  (cl-letf (((symbol-function 'vidiot-gt--fetch-all-videos)
+             (lambda (_id &rest _) (error "should not have been called"))))
+    (dolist (bad '("2026-13-28T01:30:00Z"
+                   "2026-11-28T25:30:00Z"
+                   "2026-11-28"
+                   "2026-11-28T01:30:00"
+                   "yesterday"))
+      (vidiot-gt-test--directive-should-error
+       (concat "https://www.youtube.com/playlist?list=PL_TEST :scraped=" bad)))))
+
+(ert-deftest vidiot-gt-test/directive-with-scraped ()
+  "The scrape time is appended, or replaces the one already there."
+  (should (equal (vidiot-gt--directive-with-scraped
+                  "https://www.youtube.com/@x :newest=5" "2026-11-28T02:00:00Z")
+                 "https://www.youtube.com/@x :newest=5 :scraped=2026-11-28T02:00:00Z"))
+  (should (equal (vidiot-gt--directive-with-scraped
+                  "https://www.youtube.com/@x :scraped=2026-11-01T00:00:00Z :newest=5"
+                  "2026-11-28T02:00:00Z")
+                 "https://www.youtube.com/@x :newest=5 :scraped=2026-11-28T02:00:00Z")))
+
+(ert-deftest vidiot-gt-test/row-keep-p ()
+  "Kept rows are filtered on their own cells, like fetched videos."
+  (let ((row (vidiot-gt--parse-table-row
+              (vidiot-gt-test--row-line "3" "" "v1" "About That: x" "2026-11-10"))))
+    (should (vidiot-gt--row-keep-p row 0 nil nil))
+    (should (vidiot-gt--row-keep-p row 10 "2026-11-10" "about that"))
+    (should-not (vidiot-gt--row-keep-p row 11 nil nil))
+    (should-not (vidiot-gt--row-keep-p row 0 "2026-11-11" nil))
+    (should-not (vidiot-gt--row-keep-p row 0 nil "Other")))
+  (should (equal (vidiot-gt--row-duration-seconds "1:02:03") 3723))
+  (should (equal (vidiot-gt--row-duration-seconds "15:19") 919))
+  (should (null (vidiot-gt--row-duration-seconds "N/A"))))
+
+(ert-deftest vidiot-gt-test/first-scrape-records-timestamp ()
+  "A directive without a scrape time gets a full scrape, then records it."
+  (vidiot-gt-test--with-scrape
+      '((("v2" "2026-11-27T10:00:00Z" "two") ("v1" "2026-11-20T10:00:00Z" "one")))
+      2
+    (with-temp-buffer
+      (org-mode)
+      (insert "#+VIDIOT-GT_LIST: https://www.youtube.com/@x/videos\n")
+      (goto-char (point-min))
+      (vidiot-gt-update-at-point)
+      (should (equal (vidiot-gt-test--first-line)
+                     "#+VIDIOT-GT_LIST: https://www.youtube.com/@x/videos :scraped=2026-11-28T02:00:00Z"))
+      (should (equal (vidiot-gt-test--sorted-ids) '("v1" "v2"))))))
+
+(ert-deftest vidiot-gt-test/failed-fetch-keeps-timestamp-and-table ()
+  "When the fetch fails, neither the scrape time nor the table changes."
+  (cl-letf (((symbol-function 'vidiot-gt--now) (lambda () "2026-11-28T02:00:00Z"))
+            ((symbol-function 'vidiot-gt--fetch-all-videos)
+             (lambda (_id &rest _) (error "YouTube API error: quota"))))
+    (with-temp-buffer
+      (org-mode)
+      (let ((before (concat "#+VIDIOT-GT_LIST: https://www.youtube.com/playlist?list=PL_TEST"
+                            " :scraped=2026-11-20T00:00:00Z\n"
+                            (vidiot-gt-test--row-line "0" "" "v1" "one") "\n")))
+        (insert before)
+        (goto-char (point-min))
+        (should-error (vidiot-gt-update-at-point))
+        (should (equal (buffer-string) before))))))
+
+(defconst vidiot-gt-test--three-pages
+  '((("v5" "2026-11-27T10:00:00Z" "five") ("v4" "2026-11-25T10:00:00Z" "four"))
+    (("v3" "2026-11-10T10:00:00Z" "three") ("v2" "2026-11-09T10:00:00Z" "two"))
+    (("v1" "2026-11-01T10:00:00Z" "one")))
+  "Five uploads over three pages; v1 to v3 predate 2026-11-20.")
+
+(defun vidiot-gt-test--seed-old-table (directive)
+  "Insert DIRECTIVE and a table holding v1 to v3 plus vX, a row the playlist lacks."
+  (org-mode)
+  (insert "#+VIDIOT-GT_LIST: " directive "\n"
+          (vidiot-gt-test--row-line "0" "" "v1" "one") "\n"
+          (vidiot-gt-test--row-line "1" "" "v2" "two") "\n"
+          (vidiot-gt-test--row-line "2" "" "v3" "three") "\n"
+          (vidiot-gt-test--row-line "2" "" "vX" "gone") "\n")
+  (goto-char (point-min)))
+
+(ert-deftest vidiot-gt-test/incremental-stops-at-last-scrape ()
+  "A channel refresh stops at the first page older than the last scrape.
+It keeps every existing row, adds the new videos, and asks for
+durations of the new videos only."
+  (vidiot-gt-test--with-scrape vidiot-gt-test--three-pages 5
+    (with-temp-buffer
+      (vidiot-gt-test--seed-old-table
+       "https://www.youtube.com/@x/videos :scraped=2026-11-20T00:00:00Z")
+      (vidiot-gt-update-at-point)
+      (should (equal (vidiot-gt-test--scrape-log 'pages) 2))
+      (should (equal (sort (copy-sequence (vidiot-gt-test--scrape-log 'duration-ids))
+                           #'string<)
+                     '("v4" "v5")))
+      (should (equal (vidiot-gt-test--sorted-ids) '("v1" "v2" "v3" "v4" "v5" "vX")))
+      (should (equal (vidiot-gt-test--first-line)
+                     "#+VIDIOT-GT_LIST: https://www.youtube.com/@x/videos :scraped=2026-11-28T02:00:00Z")))))
+
+(ert-deftest vidiot-gt-test/incremental-new-rows-get-their-index ()
+  "New rows are numbered after the existing ones, by playlist position."
+  (vidiot-gt-test--with-scrape vidiot-gt-test--three-pages 5
+    (with-temp-buffer
+      (vidiot-gt-test--seed-old-table
+       "https://www.youtube.com/@x/videos :scraped=2026-11-20T00:00:00Z")
+      (vidiot-gt-update-at-point)
+      (let ((rows (vidiot-gt-test--parsed-rows)))
+        (should (equal (mapcar (lambda (id)
+                                 (cdr (assoc 'index
+                                             (seq-find (lambda (r)
+                                                         (equal (cdr (assoc 'video-id r)) id))
+                                                       rows))))
+                               '("v4" "v5"))
+                       '("3" "4")))))))
+
+(ert-deftest vidiot-gt-test/full-scrape-with-prefix ()
+  "With a prefix argument every page is fetched, as on a first scrape.
+Rows the playlist no longer has are dropped unless annotated."
+  (vidiot-gt-test--with-scrape vidiot-gt-test--three-pages 5
+    (with-temp-buffer
+      (vidiot-gt-test--seed-old-table
+       "https://www.youtube.com/@x/videos :scraped=2026-11-20T00:00:00Z")
+      (vidiot-gt-update-at-point t)
+      (should (equal (vidiot-gt-test--scrape-log 'pages) 3))
+      (should (equal (vidiot-gt-test--sorted-ids) '("v1" "v2" "v3" "v4" "v5")))
+      (should (equal (vidiot-gt-test--first-line)
+                     "#+VIDIOT-GT_LIST: https://www.youtube.com/@x/videos :scraped=2026-11-28T02:00:00Z")))))
+
+(ert-deftest vidiot-gt-test/incremental-ordinary-playlist-fetches-every-page ()
+  "A manually ordered playlist has no safe early stop, but known videos
+still get no duration lookup."
+  (vidiot-gt-test--with-scrape vidiot-gt-test--three-pages 5
+    (with-temp-buffer
+      (vidiot-gt-test--seed-old-table
+       "https://www.youtube.com/playlist?list=PL_TEST :scraped=2026-11-20T00:00:00Z")
+      (vidiot-gt-update-at-point)
+      (should (equal (vidiot-gt-test--scrape-log 'pages) 3))
+      (should (equal (sort (copy-sequence (vidiot-gt-test--scrape-log 'duration-ids))
+                           #'string<)
+                     '("v4" "v5"))))))
+
+(ert-deftest vidiot-gt-test/incremental-applies-filters-to-kept-rows ()
+  "Filters apply to the whole table: a kept row that fails them is dropped,
+unless it is annotated."
+  (vidiot-gt-test--with-scrape
+      '((("d" "2026-11-27T10:00:00Z" "About That: new")
+         ("a" "2026-11-01T10:00:00Z" "About That: old"))
+        (("b" "2026-10-01T10:00:00Z" "Other")))
+      3
+    (with-temp-buffer
+      (org-mode)
+      (insert "#+VIDIOT-GT_LIST: https://www.youtube.com/@x/videos :match=\"About That\""
+              " :scraped=2026-11-20T00:00:00Z\n"
+              (vidiot-gt-test--row-line "0" "" "b" "Other") "\n"
+              (vidiot-gt-test--row-line "0" "kept" "c" "Other") "\n"
+              (vidiot-gt-test--row-line "1" "" "a" "About That: old") "\n")
+      (goto-char (point-min))
+      (vidiot-gt-update-at-point)
+      (should (equal (vidiot-gt-test--sorted-ids) '("a" "c" "d"))))))
+
+(ert-deftest vidiot-gt-test/incremental-newest-counts-the-whole-table ()
+  "`:newest' keeps the N newest of the existing and the new rows together."
+  (vidiot-gt-test--with-scrape vidiot-gt-test--three-pages 5
+    (with-temp-buffer
+      (org-mode)
+      (insert "#+VIDIOT-GT_LIST: https://www.youtube.com/@x/videos :newest=3"
+              " :scraped=2026-11-20T00:00:00Z\n"
+              (vidiot-gt-test--row-line "0" "" "v1" "one") "\n"
+              (vidiot-gt-test--row-line "1" "" "v2" "two") "\n"
+              (vidiot-gt-test--row-line "2" "" "v3" "three") "\n")
+      (goto-char (point-min))
+      (vidiot-gt-update-at-point)
+      (should (equal (vidiot-gt-test--sorted-ids) '("v3" "v4" "v5"))))))
+
+(ert-deftest vidiot-gt-test/incremental-ignores-old-videos-the-table-lacks ()
+  "On a refresh, a video older than the last scrape that the table lacks
+is not new: it was left out before, so it gets no row and no lookup."
+  (vidiot-gt-test--with-scrape
+      '((("v6" "2026-11-27T10:00:00Z" "six") ("v5" "2026-11-26T10:00:00Z" "five")
+         ("v2" "2026-11-09T10:00:00Z" "two"))
+        (("v1" "2026-11-01T10:00:00Z" "one")))
+      4
+    (with-temp-buffer
+      (org-mode)
+      (insert "#+VIDIOT-GT_LIST: https://www.youtube.com/@x :scraped=2026-11-26T12:00:00Z\n"
+              (vidiot-gt-test--row-line "2" "" "v5" "five") "\n")
+      (goto-char (point-min))
+      (vidiot-gt-update-at-point)
+      (should (equal (vidiot-gt-test--scrape-log 'duration-ids) '("v6")))
+      (should (equal (vidiot-gt-test--sorted-ids) '("v5" "v6"))))))
+
+(ert-deftest vidiot-gt-test/durations-only-for-videos-passing-title-and-date ()
+  "Durations are fetched only for videos that pass `:match' and `:since'."
+  (vidiot-gt-test--with-scrape
+      '((("h2" "2026-11-27T10:00:00Z" "Game Highlights")
+         ("o1" "2026-11-27T09:00:00Z" "Press conference")
+         ("h1" "2026-10-01T10:00:00Z" "Old Highlights")))
+      3
+    (with-temp-buffer
+      (org-mode)
+      (insert "#+VIDIOT-GT_LIST: https://www.youtube.com/@x :match=Highlights :since=20261101\n")
+      (goto-char (point-min))
+      (vidiot-gt-update-at-point)
+      (should (equal (vidiot-gt-test--scrape-log 'duration-ids) '("h2")))
+      (should (equal (vidiot-gt-test--sorted-ids) '("h2"))))))
+
+(ert-deftest vidiot-gt-test/update-all-passes-the-prefix ()
+  "`update-all' with a prefix argument does a full scrape of every list."
+  (let ((calls nil))
+    (cl-letf (((symbol-function 'vidiot-gt--update-at-point)
+               (lambda (&optional full) (push full calls) t)))
+      (with-temp-buffer
+        (org-mode)
+        (insert "#+VIDIOT-GT_LIST: https://www.youtube.com/@x\n\n"
+                "#+VIDIOT-GT_LIST: https://www.youtube.com/@y\n")
+        (vidiot-gt-update-all t)
+        (should (equal calls '(t t)))
+        (setq calls nil)
+        (vidiot-gt-update-all)
+        (should (equal calls '(nil nil)))))))
+
+(ert-deftest vidiot-gt-test/ctrl-c-ctrl-c-passes-the-prefix ()
+  "\\[universal-argument] \\[org-ctrl-c-ctrl-c] on a directive does a full scrape."
+  (let ((calls nil))
+    (cl-letf (((symbol-function 'vidiot-gt--update-at-point)
+               (lambda (&optional full) (push full calls) t)))
+      (with-temp-buffer
+        (org-mode)
+        (insert "#+VIDIOT-GT_LIST: https://www.youtube.com/@x\n")
+        (goto-char (point-min))
+        (let ((current-prefix-arg '(4)))
+          (vidiot-gt-ctrl-c-ctrl-c))
+        (should (equal calls '((4))))))))
 
 ;;; Fixture: a real org file's playlist section
 

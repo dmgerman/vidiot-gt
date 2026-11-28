@@ -86,6 +86,7 @@ Configuration
 * API Key::
 * Max Results Per Request::
 * Directive Prefix::
+* Scrape Margin::
 * Authinfo Lookup Coordinates::
 
 Troubleshooting
@@ -249,6 +250,8 @@ space).  Five parameters are recognized:
    • ‘:since=DATE’ — keep only videos published on ‘DATE’ or later.
      ‘DATE’ is written ‘YYYYMMDD’ or ‘YYYY-MM-DD’.  Videos with an
      unknown publication date are excluded.
+   • ‘:scraped=TIME’ — written by vidiot-gt, not by you: when the list
+     was last scraped.  See _Refreshing since the last scrape_ below.
    • ‘:match=REGEXP’ — keep only videos whose title matches ‘REGEXP’, an
      Emacs regular expression matched case-insensitively.  Quote the
      value (‘:match’"About That"‘) whenever it contains spaces; a value
@@ -408,6 +411,42 @@ File: vidiot-gt.info,  Node: 4 Update Behavior,  Prev: 3 Add Manual Notes,  Up: 
 4. Update Behavior
 ==================
 
+*Refreshing since the last scrape*
+
+   After every successful update vidiot-gt records the time on the
+directive line, as a ‘:scraped’ parameter in UTC:
+
+     #+VIDIOT-GT_LIST: https://www.youtube.com/@CBCNews/videos :newest=10 :scraped=2026-11-28T01:53:44Z
+
+   The next update fetches only what is newer than that time:
+
+   • On a channel, fetching stops at the first page whose videos were
+     all uploaded more than ‘vidiot-gt-scrape-margin’ (a day) before the
+     last scrape.  A refresh usually costs one page.
+   • The existing rows are kept as they are, and the new videos are
+     added.  A video older than the last scrape that the table does not
+     have is not added: it was left out before, by ‘:newest’ or a
+     filter.
+   • The filters apply to the whole table, existing rows included: after
+     you change ‘:match’ or ‘:newest’, rows that no longer qualify are
+     removed (annotated rows are kept, as always).
+   • Durations are looked up only for new videos that pass ‘:match’ and
+     ‘:since’.
+   • An ordinary playlist is not in date order, so every page of it is
+     still fetched; only the duration lookups are saved.
+   • A failed update leaves both the table and ‘:scraped’ unchanged.
+
+   A directive without ‘:scraped’ gets a full scrape.  To scrape a list
+in full again, use a prefix argument: ‘C-u M-x
+vidiot-gt-update-at-point’, ‘C-u M-x vidiot-gt-update-all’, or ‘C-u C-c
+C-c’ on the directive.  A full scrape refreshes every row's title, date
+and duration, drops rows the playlist no longer has (unless annotated),
+and renumbers rows from their current playlist positions.  A refresh
+does none of that, so a video deleted or renamed after it was added is
+only noticed by a full scrape.
+
+   *Every update*
+
    • New videos are added with their playlist positions as indices.
    • Existing videos retain their manual notes.
    • A row that is no longer fetched -- because it was filtered out by a
@@ -422,8 +461,8 @@ File: vidiot-gt.info,  Node: 4 Update Behavior,  Prev: 3 Add Manual Notes,  Up: 
      when it was last fetched.  If the playlist changes, that number can
      become inaccurate, or duplicate the index of a fetched row; the
      fetched row's index is the accurate one.
-   • Video metadata (title, date, duration) is refreshed on every
-     update.
+   • Video metadata (title, date, duration) is refreshed on a full
+     scrape; a refresh keeps the existing rows as they are.
    • The table is realigned (‘org-table-align’) after every update, so
      columns stay sized to their contents.
 
@@ -500,6 +539,7 @@ Configuration
 * API Key::
 * Max Results Per Request::
 * Directive Prefix::
+* Scrape Margin::
 * Authinfo Lookup Coordinates::
 
 
@@ -519,7 +559,7 @@ Max Results Per Request
      (setq vidiot-gt-max-results 50)  ; Default: 50
 
 
-File: vidiot-gt.info,  Node: Directive Prefix,  Next: Authinfo Lookup Coordinates,  Prev: Max Results Per Request,  Up: Configuration
+File: vidiot-gt.info,  Node: Directive Prefix,  Next: Scrape Margin,  Prev: Max Results Per Request,  Up: Configuration
 
 Directive Prefix
 ================
@@ -531,7 +571,19 @@ directives in your files must be renamed to match.
      (setq vidiot-gt-directive "#+VIDIOT-GT_LIST")  ; Default
 
 
-File: vidiot-gt.info,  Node: Authinfo Lookup Coordinates,  Prev: Directive Prefix,  Up: Configuration
+File: vidiot-gt.info,  Node: Scrape Margin,  Next: Authinfo Lookup Coordinates,  Prev: Directive Prefix,  Up: Configuration
+
+Scrape Margin
+=============
+
+How far before the last scrape a refresh still looks, in seconds.  A
+larger margin catches videos the API reports late, at the cost of an
+occasional extra page.
+
+     (setq vidiot-gt-scrape-margin 86400)  ; Default: one day
+
+
+File: vidiot-gt.info,  Node: Authinfo Lookup Coordinates,  Prev: Scrape Margin,  Up: Configuration
 
 Authinfo Lookup Coordinates
 ===========================
@@ -650,31 +702,32 @@ option) any later version.  See ‘LICENSE’ for details.
 
 Tag Table:
 Node: Top219
-Node: Features4572
-Node: Installation6337
-Node: 1 Get a YouTube API Key6607
-Node: 2 Install the Package6984
-Node: 3 Configure API Key7270
-Node: Usage7887
-Node: 1 Add Playlist References8196
-Node: 2 Generate/Update Tables14951
-Node: 3 Add Manual Notes16817
-Node: 4 Update Behavior17282
-Node: Table Format18505
-Node: Subtitle Files19313
-Node: Configuration21166
-Node: API Key21398
-Node: Max Results Per Request21553
-Node: Directive Prefix21772
-Node: Authinfo Lookup Coordinates22190
-Node: Requirements22611
-Node: API Quota22826
-Node: Troubleshooting23378
-Node: ``YouTube API key not set''23602
-Node: ``YouTube API error ...''23843
-Node: Table not updating24244
-Node: Info manual24558
-Node: License25264
+Node: Features4590
+Node: Installation6355
+Node: 1 Get a YouTube API Key6625
+Node: 2 Install the Package7002
+Node: 3 Configure API Key7288
+Node: Usage7905
+Node: 1 Add Playlist References8214
+Node: 2 Generate/Update Tables15118
+Node: 3 Add Manual Notes16984
+Node: 4 Update Behavior17449
+Node: Table Format20523
+Node: Subtitle Files21331
+Node: Configuration23184
+Node: API Key23434
+Node: Max Results Per Request23589
+Node: Directive Prefix23808
+Node: Scrape Margin24212
+Node: Authinfo Lookup Coordinates24593
+Node: Requirements25011
+Node: API Quota25226
+Node: Troubleshooting25778
+Node: ``YouTube API key not set''26002
+Node: ``YouTube API error ...''26243
+Node: Table not updating26644
+Node: Info manual26958
+Node: License27664
 
 End Tag Table
 

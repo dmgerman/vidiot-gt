@@ -21,6 +21,8 @@ An Emacs package for managing YouTube playlist information in org-mode files. Us
   `/videos`, `/streams` or `/shorts` tab
 - Generates formatted org-mode tables with video metadata
 - Preserves manual notes across updates
+- Records each list's scrape time and refreshes only what is newer;
+  `C-u` scrapes in full
 - Keeps annotated rows that leave the fetch, with the index they had
 - Five directive filters: `:offset`, `:newest`, `:min-length`,
   `:since`, `:match`
@@ -106,6 +108,7 @@ a line there plus a branch in `vidiot-gt--param-value-regexp` and
 | `:min-length=N` | integer | Keep videos of at least N minutes |
 | `:since=DATE` | date | Keep videos published on/after DATE (`YYYYMMDD` or `YYYY-MM-DD`) |
 | `:match=REGEXP` | regexp | Keep videos whose title matches, case-insensitively; quote if it has spaces |
+| `:scraped=TIME` | timestamp | Written by vidiot-gt after each successful update (UTC, `YYYY-MM-DDTHH:MM:SSZ`); the next update refreshes since then |
 
 Semantics worth remembering:
 
@@ -153,6 +156,35 @@ produces correct output.
   (`UULF`, `UULV`, `UUSH`) share the prefix and are also
   newest-first.  A manually ordered playlist can list an old video
   before a recent one, so every page of one is fetched.
+
+### Refresh Since the Last Scrape
+
+`vidiot-gt--update-at-point` takes FULL (the prefix argument of the
+commands and of `C-c C-c`).  Without FULL and with a `:scraped` time
+on the directive, the update is a refresh:
+
+- The cutoff is `:scraped` minus `vidiot-gt-scrape-margin`
+  (`vidiot-gt--scrape-cutoff`).  On a newest-first playlist,
+  `vidiot-gt--scrape-stop-function` ends pagination at the first page
+  added entirely before it; it is combined with the `:since` stop by
+  `vidiot-gt--any-stop-function`.  The time compared is the item's
+  `snippet.publishedAt` (when it was added to the playlist), kept in
+  the video alist as `added`.
+- A fetched video is new unless the table has it or it was added
+  before the cutoff (`not-new-p`).  Only new videos become rows; the
+  old rows are the other candidates, filtered with
+  `vidiot-gt--row-keep-p` (the video filters applied to row cells).
+  `:offset` and `:newest` then apply to the combined, index-sorted
+  rows, and `vidiot-gt--merge-rows` keeps annotated rows as usual.
+- `skip-p`, passed down to `vidiot-gt--videos-from-items`, skips the
+  duration lookup for videos that cannot become rows: not new, or
+  failing `:match` / `:since`.  This applies to full scrapes too.
+- The time is taken (`vidiot-gt--now`) before fetching and written
+  (`vidiot-gt--directive-with-scraped`) only after the table, so a
+  failed fetch changes nothing.
+
+A full scrape is the old behaviour: every page, fresh metadata,
+unannotated rows the fetch lacks are dropped.
 
 ### Update Flow Notes
 
@@ -326,8 +358,10 @@ separate batch process and leaves the live session on old definitions.
 
 Cost model: 50 videos per `playlistItems` call plus one
 `videos` call for that page's durations — about one request (and one
-quota unit) per 25 videos. Durations are fetched per page rather than
-in one batch at the end, which is what lets pagination stop early.
+quota unit) per 25 videos, less when filters or a refresh skip
+duration lookups (`skip-p`). Durations are fetched per page rather
+than in one batch at the end, which is what lets pagination stop
+early.
 
 ### Adding a directive parameter
 1. Add `(NAME . TYPE)` to `vidiot-gt--param-specs`

@@ -99,6 +99,14 @@ The directive should be followed by a colon and URL in org files."
   :type 'string
   :group 'vidiot-gt)
 
+(defcustom vidiot-gt-scrape-margin 86400
+  "Seconds before the last scrape that a refresh still looks at.
+A refresh of a channel stops at the first page whose videos were all
+uploaded more than this long before the directive's `:scraped' time,
+which allows for videos the API reports some time after their upload."
+  :type 'integer
+  :group 'vidiot-gt)
+
 ;;; Authentication
 
 (defun vidiot-gt--get-api-key ()
@@ -360,7 +368,11 @@ HANDLE should be in the format @username."
       (title . ,title)
       (duration . ,duration)
       (published . ,(vidiot-gt--format-date published))
-      (url . ,(vidiot-gt--make-video-url video-id)))))
+      (url . ,(vidiot-gt--make-video-url video-id))
+      ;; When the video was added to this playlist (for a channel's
+      ;; uploads, its upload time): what a refresh since the last
+      ;; scrape compares against.
+      (added . ,(cdr (assoc 'publishedAt snippet))))))
 
 (defun vidiot-gt--chunk-list (list size)
   "Split LIST into chunks of SIZE elements."
@@ -389,17 +401,23 @@ Requests are split into batches of 50, the API's per-call limit."
                              items)))
                  (vidiot-gt--chunk-list video-ids 50))))
 
-(defun vidiot-gt--videos-from-items (items)
+(defun vidiot-gt--videos-from-items (items &optional skip-p)
   "Parse one page of playlist ITEMS into video alists.
-Durations for the whole page are fetched in a single request."
-  (let ((duration-alist (when items
-                          (vidiot-gt--fetch-durations
-                           (mapcar #'vidiot-gt--item-video-id items)))))
+Durations for the whole page are fetched in a single request, except
+for the videos SKIP-P accepts (a predicate on a video alist that has
+no duration yet): those cannot become new rows, so they get none."
+  (let* ((ids (mapcar (lambda (video) (cdr (assoc 'id video)))
+                      (seq-remove (or skip-p #'ignore)
+                                  (mapcar (lambda (item)
+                                            (vidiot-gt--parse-video-from-item item nil))
+                                          items))))
+         (duration-alist (when ids
+                           (vidiot-gt--fetch-durations ids))))
     (mapcar (lambda (item)
               (vidiot-gt--parse-video-from-item item duration-alist))
             items)))
 
-(defun vidiot-gt--fetch-all-videos (playlist-id &optional keep-p limit stop-page-p)
+(defun vidiot-gt--fetch-all-videos (playlist-id &optional keep-p limit stop-page-p skip-p)
   "Fetch videos from PLAYLIST-ID, handling pagination.
 Return (TOTAL . VIDEOS), where VIDEOS is a list of video alists
 ordered oldest to newest, and TOTAL is the number of videos in the
@@ -415,7 +433,10 @@ KEEP-P is a predicate on a video; fetching stops once LIMIT videos
 satisfying it have been seen.  STOP-PAGE-P is called with each page's
 videos and stops pagination when it returns non-nil.  With none of
 them supplied, every page is fetched and TOTAL is an exact count;
-otherwise TOTAL is the total the API reports."
+otherwise TOTAL is the total the API reports.
+
+SKIP-P is a predicate on a video: no duration is fetched for the
+videos it accepts (see `vidiot-gt--videos-from-items')."
   (let ((chunks '())
         (fetched 0)
         (kept 0)
@@ -436,7 +457,7 @@ otherwise TOTAL is the total the API reports."
                                          (puthash id t seen-ids)
                                          nil)))
                                    items))
-             (videos (vidiot-gt--videos-from-items unique)))
+             (videos (vidiot-gt--videos-from-items unique skip-p)))
         (unless reported-total
           (setq reported-total (cdr (assoc 'totalResults
                                            (cdr (assoc 'pageInfo response))))))
@@ -641,11 +662,14 @@ fetched ones instead of after all of them."
     ("newest"     . integer)
     ("min-length" . integer)
     ("since"      . date)
-    ("match"      . regexp))
+    ("match"      . regexp)
+    ("scraped"    . timestamp))
   "Directive parameters accepted after the URL, as (NAME . TYPE).
 Each is written `:NAME=VALUE'; TYPE constrains the accepted VALUE
-and is one of `integer', `date' (YYYYMMDD or YYYY-MM-DD), or
-`regexp' (a bare token, or any text inside double quotes).")
+and is one of `integer', `date' (YYYYMMDD or YYYY-MM-DD), `regexp'
+\(a bare token, or any text inside double quotes), or `timestamp' (a
+UTC time, YYYY-MM-DDTHH:MM:SSZ).  `scraped' is written by vidiot-gt
+itself after each successful update.")
 
 (defun vidiot-gt--param-value-regexp (type)
   "Return the regexp matching the value of a parameter of TYPE.
@@ -654,7 +678,9 @@ a `regexp' parameter, which is captured in group 2."
   (pcase type
     ('integer "\\([0-9]+\\)")
     ('date "\\([0-9]\\{8\\}\\|[0-9]\\{4\\}-[0-9]\\{2\\}-[0-9]\\{2\\}\\)")
-    ('regexp "\\(?:\"\\([^\"]*\\)\"\\|\\([^\"[:space:]]+\\)\\)")))
+    ('regexp "\\(?:\"\\([^\"]*\\)\"\\|\\([^\"[:space:]]+\\)\\)")
+    ('timestamp (concat "\\([0-9]\\{4\\}-[0-9]\\{2\\}-[0-9]\\{2\\}"
+                        "T[0-9]\\{2\\}:[0-9]\\{2\\}:[0-9]\\{2\\}Z\\)"))))
 
 (defun vidiot-gt--normalize-date (string)
   "Normalize STRING, a YYYYMMDD or YYYY-MM-DD date, to YYYY-MM-DD.
@@ -667,12 +693,22 @@ Return nil when STRING does not denote a plausible calendar date."
               (substring digits 4 6) "-"
               (substring digits 6 8)))))
 
+(defun vidiot-gt--normalize-timestamp (string)
+  "Return STRING, a YYYY-MM-DDTHH:MM:SSZ time, when it is a plausible one.
+Return nil when its date or its time of day is out of range."
+  (and (vidiot-gt--normalize-date (substring string 0 10))
+       (< (string-to-number (substring string 11 13)) 24)
+       (< (string-to-number (substring string 14 16)) 60)
+       (< (string-to-number (substring string 17 19)) 60)
+       string))
+
 (defun vidiot-gt--param-value (type raw)
   "Convert RAW, the text captured for a parameter of TYPE, to its value.
 Return nil when RAW is not a valid value for TYPE."
   (pcase type
     ('integer (string-to-number raw))
     ('date (vidiot-gt--normalize-date raw))
+    ('timestamp (vidiot-gt--normalize-timestamp raw))
     ;; A syntactically invalid regexp makes `string-match-p' signal
     ;; `invalid-regexp'; catching that here keeps the failure at
     ;; directive-parse time.
@@ -771,16 +807,88 @@ playlist is fetched."
                             (string< published since))))
                    videos))))
 
-(defun vidiot-gt--update-at-point ()
+(defun vidiot-gt--now ()
+  "Return the current time as a UTC timestamp, YYYY-MM-DDTHH:MM:SSZ."
+  (format-time-string "%Y-%m-%dT%H:%M:%SZ" nil t))
+
+(defun vidiot-gt--directive-with-scraped (body time)
+  "Return directive BODY with its scrape time set to TIME.
+Any `:scraped=' already in BODY is removed, and the new one is
+appended at the end."
+  (concat (string-trim
+           (replace-regexp-in-string "[[:space:]]*:scraped=[^[:space:]]*" "" body))
+          " :scraped=" time))
+
+(defun vidiot-gt--scrape-cutoff (scraped)
+  "Return the time before which a refresh since SCRAPED stops looking.
+That is SCRAPED, a UTC timestamp, minus `vidiot-gt-scrape-margin'."
+  (time-subtract (encode-time (iso8601-parse scraped)) vidiot-gt-scrape-margin))
+
+(defun vidiot-gt--added-before-p (video cutoff)
+  "Return non-nil when VIDEO was added to its playlist before CUTOFF.
+A video whose added time is unknown is not before anything."
+  (let ((added (cdr (assoc 'added video))))
+    (and added
+         (time-less-p (encode-time (iso8601-parse added)) cutoff))))
+
+(defun vidiot-gt--scrape-stop-function (playlist-id scraped)
+  "Return a page predicate that ends a refresh at the last scrape, or nil.
+Pagination stops at the first page whose videos were all added to
+PLAYLIST-ID more than `vidiot-gt-scrape-margin' seconds before
+SCRAPED.  As with `:since', only a playlist ordered newest-first can
+stop early, so return nil for any other playlist."
+  (when (and scraped (vidiot-gt--uploads-playlist-p playlist-id))
+    (let ((cutoff (vidiot-gt--scrape-cutoff scraped)))
+      (lambda (videos)
+        (seq-every-p (lambda (video) (vidiot-gt--added-before-p video cutoff))
+                     videos)))))
+
+(defun vidiot-gt--any-stop-function (&rest stops)
+  "Return a page predicate true when any of STOPS is; nil when STOPS are all nil."
+  (let ((active (delq nil stops)))
+    (when active
+      (lambda (videos)
+        (seq-some (lambda (stop) (funcall stop videos)) active)))))
+
+(defun vidiot-gt--row-duration-seconds (duration)
+  "Return the seconds in DURATION, a table cell such as 1:02:03 or 15:19.
+Return nil when DURATION is not a time (N/A)."
+  (when (string-match-p "\\`[0-9]+\\(:[0-9]+\\)+\\'" duration)
+    (seq-reduce (lambda (total part) (+ (* 60 total) (string-to-number part)))
+                (split-string duration ":")
+                0)))
+
+(defun vidiot-gt--row-keep-p (row min-length since match)
+  "Return non-nil when table ROW passes every active filter.
+MIN-LENGTH, SINCE and MATCH are the filters of
+`vidiot-gt--video-keep-p', applied to the row's cells instead of to a
+fetched video."
+  (vidiot-gt--video-keep-p
+   `((title . ,(cdr (assoc 'title row)))
+     (published . ,(cdr (assoc 'published row)))
+     (duration . ,(let ((secs (vidiot-gt--row-duration-seconds
+                               (cdr (assoc 'duration row)))))
+                    (when secs (format "PT%dS" secs)))))
+   min-length since match))
+
+(defun vidiot-gt--update-at-point (&optional full)
   "Update YouTube playlist table at current directive line.
 Return t on success; return nil when point is not on a directive.
-Signal `user-error' when the directive is malformed."
+Signal `user-error' when the directive is malformed.
+
+When the directive carries a `:scraped' time and FULL is nil, only
+what is newer than that time is fetched: existing rows are kept, new
+videos are added, and the filters apply to the combined table.
+Otherwise (no scrape time yet, or FULL) the whole playlist is fetched
+and rows it no longer has are dropped unless annotated.  After a
+successful update the directive records the time it was scraped."
   (save-excursion
     (beginning-of-line)
     (when (looking-at (concat "^[[:space:]]*"
                               (regexp-quote vidiot-gt-directive)
                               ":[[:space:]]+\\(.+\\)$"))
-      (let* ((line (string-trim (match-string 1)))
+      (let* ((directive-start (point))
+             (line (string-trim (match-string 1)))
              (parsed (vidiot-gt--parse-directive-args line))
              (url (car parsed))
              (_ (unless url
@@ -796,6 +904,11 @@ Signal `user-error' when the directive is malformed."
              (min-length (or (cdr (assq 'min-length params)) 0))
              (since (cdr (assq 'since params)))
              (match (cdr (assq 'match params)))
+             (scraped (cdr (assq 'scraped params)))
+             (incremental (and scraped (not full)))
+             ;; Taken before fetching, so a video uploaded during the
+             ;; fetch is still newer than the recorded time.
+             (scrape-time (vidiot-gt--now))
              (_ (when (and newest (> offset 0))
                   (user-error
                    "%s: :offset counts from the oldest video and :newest from the newest; use one or the other"
@@ -815,7 +928,9 @@ Signal `user-error' when the directive is malformed."
           (error "Could not extract playlist ID or channel handle from: %s" url))
 
         (let ((active (delq nil
-                            (list (when (> offset 0)
+                            (list (when incremental
+                                    (format "since last scrape %s" scraped))
+                                  (when (> offset 0)
                                     (format "skipping first %d" offset))
                                   (when newest (format "newest %d" newest))
                                   (when (> min-length 0)
@@ -826,11 +941,38 @@ Signal `user-error' when the directive is malformed."
               (message "Fetching playlist %s (%s)..."
                        playlist-id (mapconcat #'identity active ", "))
             (message "Fetching playlist %s..." playlist-id)))
-        (let* ((keep-p (lambda (video)
+        (let* ((table-bounds (save-excursion
+                               (forward-line 1)
+                               (vidiot-gt--find-table-after-point)))
+               (old-rows (when table-bounds
+                           (vidiot-gt--parse-table (car table-bounds)
+                                                   (cdr table-bounds))))
+               (known-ids (when incremental
+                            (mapcar (lambda (row) (cdr (assoc 'video-id row)))
+                                    old-rows)))
+               (cutoff (when incremental (vidiot-gt--scrape-cutoff scraped)))
+               ;; On a refresh, a video is new unless the table has it or
+               ;; it predates the last scrape: then it was left out before
+               ;; (by `:newest' or a filter) and stays out.
+               (not-new-p (lambda (video)
+                            (and incremental
+                                 (or (member (cdr (assoc 'id video)) known-ids)
+                                     (vidiot-gt--added-before-p video cutoff)))))
+               (keep-p (lambda (video)
                          (vidiot-gt--video-keep-p video min-length since match)))
+               ;; A duration is only worth a request for a video that can
+               ;; still become a row: a new one, passing the filters that
+               ;; need no duration.
+               (skip-p (lambda (video)
+                         (or (funcall not-new-p video)
+                             (not (vidiot-gt--video-keep-p video 0 since match)))))
                (fetched (vidiot-gt--fetch-all-videos
                          playlist-id keep-p newest
-                         (vidiot-gt--stop-page-function playlist-id since)))
+                         (vidiot-gt--any-stop-function
+                          (vidiot-gt--stop-page-function playlist-id since)
+                          (when incremental
+                            (vidiot-gt--scrape-stop-function playlist-id scraped)))
+                         skip-p))
                (total (car fetched))
                (all-videos (cdr fetched))
                ;; Absolute position of the first fetched video: pagination
@@ -843,53 +985,57 @@ Signal `user-error' when the directive is malformed."
                (indexed (seq-map-indexed
                          (lambda (v i) (cons (+ base i) v))
                          all-videos))
-               (after-offset (if (> offset 0)
-                                 (seq-filter (lambda (pair) (>= (car pair) offset))
-                                             indexed)
-                               indexed))
-               (matching (seq-filter (lambda (pair) (funcall keep-p (cdr pair)))
-                                     after-offset))
-               ;; VIDEOS run oldest-first, so the N newest are the tail.
+               ;; On a refresh, videos already in the table keep their
+               ;; row; only the new ones are added.
+               (fresh (seq-remove (lambda (pair) (funcall not-new-p (cdr pair)))
+                                  indexed))
+               (fresh-rows (mapcar (lambda (pair)
+                                     (vidiot-gt--video-to-row (car pair) (cdr pair)))
+                                   (seq-filter (lambda (pair)
+                                                 (funcall keep-p (cdr pair)))
+                                               fresh)))
+               (kept-rows (when incremental
+                            (seq-filter (lambda (row)
+                                          (vidiot-gt--row-keep-p
+                                           row min-length since match))
+                                        old-rows)))
+               (candidates (seq-filter
+                            (lambda (row)
+                              (>= (vidiot-gt--row-index-value row) offset))
+                            (vidiot-gt--sort-rows (append kept-rows fresh-rows))))
+               ;; Rows run oldest-first, so the N newest are the tail.
                (survivors (if newest
-                              (last matching newest)
-                            matching))
-               (new-rows (mapcar (lambda (pair)
-                                   (vidiot-gt--video-to-row (car pair)
-                                                             (cdr pair)))
-                                 survivors))
-               (old-rows nil)
-               (table-bounds nil))
-
-          ;; Check if table exists after this line
-          (forward-line 1)
-          (setq table-bounds (vidiot-gt--find-table-after-point))
-
+                              (last candidates newest)
+                            candidates))
+               (final-rows (if old-rows
+                               (vidiot-gt--merge-rows old-rows survivors)
+                             survivors))
+               (table-start (if table-bounds
+                                (car table-bounds)
+                              (save-excursion (forward-line 1) (point)))))
           (when table-bounds
-            ;; Parse existing table
-            (setq old-rows (vidiot-gt--parse-table
-                           (car table-bounds)
-                           (cdr table-bounds)))
-            ;; Delete old table
             (delete-region (car table-bounds) (cdr table-bounds)))
-
-          ;; Merge or use new rows
-          (let* ((final-rows (if old-rows
-                                 (vidiot-gt--merge-rows old-rows new-rows)
-                               new-rows))
-                 (table-string (vidiot-gt--generate-table-string final-rows))
-                 (table-start (point)))
-            ;; Insert new table
-            (insert table-string "\n")
-            ;; Let org size the columns to the content just written.
-            (save-excursion
-              (goto-char table-start)
-              (when (org-at-table-p)
-                (org-table-align)))
-            (message "Updated playlist with %d videos" (length survivors))
-            t))))))
+          (goto-char table-start)
+          (insert (vidiot-gt--generate-table-string final-rows) "\n")
+          ;; Let org size the columns to the content just written.
+          (save-excursion
+            (goto-char table-start)
+            (when (org-at-table-p)
+              (org-table-align)))
+          ;; Record the scrape only now that the table is written.
+          (goto-char directive-start)
+          (when (looking-at (concat "^[[:space:]]*"
+                                    (regexp-quote vidiot-gt-directive)
+                                    ":[[:space:]]+\\(.+\\)$"))
+            (replace-match (vidiot-gt--directive-with-scraped
+                            (string-trim (match-string 1)) scrape-time)
+                           t t nil 1))
+          (message "Updated playlist with %d videos (%d new)"
+                   (length survivors) (length fresh-rows))
+          t)))))
 
 ;;;###autoload
-(defun vidiot-gt-update-at-point ()
+(defun vidiot-gt-update-at-point (&optional full)
   "Update the single YouTube playlist table associated with point.
 The directive must be reachable without stepping across unrelated
 content.  Two shapes are recognized:
@@ -900,8 +1046,11 @@ content.  Two shapes are recognized:
      line -- update that table.
 
 Any other position, or a table whose immediate predecessor line is
-not a directive, signals a `user-error'."
-  (interactive)
+not a directive, signals a `user-error'.
+
+Only what is newer than the directive's last scrape is fetched; with
+a prefix argument FULL, the whole playlist is scraped again."
+  (interactive "P")
   (let ((pattern (concat "^[[:space:]]*"
                          (regexp-quote vidiot-gt-directive)
                          ":")))
@@ -909,7 +1058,7 @@ not a directive, signals a `user-error'."
       (beginning-of-line)
       (cond
        ((looking-at pattern)
-        (unless (vidiot-gt--update-at-point)
+        (unless (vidiot-gt--update-at-point full)
           (user-error "Failed to update playlist at point")))
        ((org-at-table-p)
         (goto-char (org-table-begin))
@@ -918,7 +1067,7 @@ not a directive, signals a `user-error'."
         (unless (looking-at pattern)
           (user-error "Table is not immediately preceded by a %s directive"
                       vidiot-gt-directive))
-        (unless (vidiot-gt--update-at-point)
+        (unless (vidiot-gt--update-at-point full)
           (user-error "Failed to update playlist at point")))
        (t
         (user-error "Point is neither on a %s directive nor in its table"
@@ -932,6 +1081,7 @@ When point is on a `vidiot-gt-directive' line, run
 \\[org-ctrl-c-ctrl-c] dispatch.  Anywhere else return nil so Org
 handles the key as usual; in particular, in a table below a directive
 \\[org-ctrl-c-ctrl-c] still realigns the table rather than fetching.
+With a prefix argument, the whole playlist is scraped again.
 
 To enable:
 
@@ -941,14 +1091,16 @@ To enable:
           (looking-at (concat "^[[:space:]]*"
                               (regexp-quote vidiot-gt-directive)
                               ":")))
-    (vidiot-gt-update-at-point)
+    (vidiot-gt-update-at-point current-prefix-arg)
     t))
 
 ;;;###autoload
-(defun vidiot-gt-update-all ()
+(defun vidiot-gt-update-all (&optional full)
   "Update all YouTube playlist tables in the current buffer.
-Scans for directives matching `vidiot-gt-directive' and updates their tables."
-  (interactive)
+Scans for directives matching `vidiot-gt-directive' and updates their
+tables, each since its last scrape; with a prefix argument FULL, every
+playlist is scraped again in full."
+  (interactive "P")
   (save-excursion
     (goto-char (point-min))
     (let ((count 0)
@@ -957,7 +1109,7 @@ Scans for directives matching `vidiot-gt-directive' and updates their tables."
                            ":")))
       (while (re-search-forward pattern nil t)
         (beginning-of-line)
-        (when (vidiot-gt--update-at-point)
+        (when (vidiot-gt--update-at-point full)
           (setq count (1+ count)))
         ;; Move past this directive to avoid re-processing
         (forward-line 1))
