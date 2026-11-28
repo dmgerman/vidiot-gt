@@ -1769,6 +1769,306 @@ is not new: it was left out before, so it gets no row and no lookup."
           (vidiot-gt-ctrl-c-ctrl-c))
         (should (equal calls '((4))))))))
 
+;;; Asynchronous updates
+;;
+;; `vidiot-gt--fetch-json-async' is replaced by a stub that only
+;; queues each request; `vidiot-gt-test--drain' answers the queued
+;; requests in order, as the network would, so a test can change the
+;; buffer while an update is still running.
+
+(defvar vidiot-gt-test--async-queue nil
+  "Requests the async stub has queued: a list of (URL CALLBACK ERRBACK).")
+
+(defvar vidiot-gt-test--responder nil
+  "Function from a request URL to its parsed response, for the drain.
+It signals an error for a request that should fail.")
+
+(defmacro vidiot-gt-test--with-async (responder &rest body)
+  "Run BODY with asynchronous updates whose requests RESPONDER answers.
+The clock reads 2026-11-28T02:00:00Z.  Requests are answered only by
+`vidiot-gt-test--drain'."
+  (declare (indent 1))
+  `(let ((vidiot-gt-test--async-queue nil)
+         (vidiot-gt-test--responder ,responder))
+     (cl-letf (((symbol-function 'vidiot-gt--async-p) (lambda () t))
+               ((symbol-function 'vidiot-gt--get-api-key) (lambda () "FAKE"))
+               ((symbol-function 'vidiot-gt--now) (lambda () "2026-11-28T02:00:00Z"))
+               ((symbol-function 'vidiot-gt--fetch-json-async)
+                (lambda (url callback errback)
+                  (setq vidiot-gt-test--async-queue
+                        (append vidiot-gt-test--async-queue
+                                (list (list url callback errback)))))))
+       ,@body)))
+
+(defun vidiot-gt-test--drain (&optional limit)
+  "Answer queued requests in order, at most LIMIT of them (default all).
+Answers may queue further requests, which are answered in turn."
+  (let ((answered 0))
+    (while (and vidiot-gt-test--async-queue
+                (or (null limit) (< answered limit)))
+      (pcase-let ((`(,url ,callback ,errback) (car vidiot-gt-test--async-queue)))
+        (setq vidiot-gt-test--async-queue (cdr vidiot-gt-test--async-queue))
+        (setq answered (1+ answered))
+        (pcase (condition-case err
+                   (list 'ok (funcall vidiot-gt-test--responder url))
+                 (error (list 'error (error-message-string err))))
+          (`(ok ,response) (funcall callback response))
+          (`(error ,message) (funcall errback message)))))))
+
+(defun vidiot-gt-test--channel-responder (channels)
+  "Return a responder for CHANNELS, an alist from handle to videos.
+Handle NAME (without `@') resolves to the uploads playlist UUNAME,
+served as one page of its (ID ADDED TITLE) videos; the handle `bad'
+fails.  Every video lasts 10 minutes."
+  (lambda (url)
+    (cond
+     ((string-match "/channels.*forHandle=%40\\([^&]+\\)" url)
+      (let ((handle (match-string 1 url)))
+        (when (equal handle "bad")
+          (error "YouTube API error: channel unavailable"))
+        `((items . (((contentDetails
+                      . ((relatedPlaylists . ((uploads . ,(concat "UU" handle))))))))))))
+     ((string-match "/playlistItems.*playlistId=UU\\([^&]+\\)" url)
+      (let ((videos (cdr (assoc (match-string 1 url) channels))))
+        `((pageInfo . ((totalResults . ,(length videos))))
+          (items . ,(mapcar (lambda (spec)
+                              (vidiot-gt-test--playlist-item
+                               (nth 0 spec) (nth 2 spec) (nth 1 spec)))
+                            videos)))))
+     ((string-match "/videos.*[?&]id=\\([^&]+\\)" url)
+      `((items . ,(mapcar (lambda (id)
+                            `((id . ,id) (contentDetails . ((duration . "PT10M")))))
+                          (split-string (url-unhex-string (match-string 1 url)) ",")))))
+     (t (error "vidiot-gt-test: unexpected URL %s" url)))))
+
+(defun vidiot-gt-test--uploads-responder (pages total)
+  "Return a responder: `@x' is the channel UUx and its pages are PAGES.
+PAGES and TOTAL are as for `vidiot-gt-test--scrape-stub'."
+  (let ((stub (vidiot-gt-test--scrape-stub pages total)))
+    (lambda (url)
+      (if (string-match-p "/channels" url)
+          '((items . (((contentDetails . ((relatedPlaylists . ((uploads . "UUx")))))))))
+        (funcall stub url)))))
+
+(defun vidiot-gt-test--jobs ()
+  "Return the update jobs of the current buffer."
+  (vidiot-gt--jobs (current-buffer)))
+
+(ert-deftest vidiot-gt-test/async-writes-what-sync-writes ()
+  "An asynchronous update leaves the buffer exactly as a synchronous one."
+  (dolist (directive '("https://www.youtube.com/@x/videos :scraped=2026-11-20T00:00:00Z"
+                       "https://www.youtube.com/@x/videos"))
+    (let ((sync (vidiot-gt-test--with-scrape vidiot-gt-test--three-pages 5
+                  (with-temp-buffer
+                    (vidiot-gt-test--seed-old-table directive)
+                    (vidiot-gt-update-at-point)
+                    (buffer-string))))
+          (async (vidiot-gt-test--with-async
+                     (vidiot-gt-test--uploads-responder vidiot-gt-test--three-pages 5)
+                   (with-temp-buffer
+                     (vidiot-gt-test--seed-old-table directive)
+                     (vidiot-gt-update-at-point)
+                     (vidiot-gt-test--drain)
+                     (buffer-string)))))
+      (should (equal async sync)))))
+
+(ert-deftest vidiot-gt-test/async-returns-before-the-fetch ()
+  "The command returns at once; the table is written when the answers arrive."
+  (vidiot-gt-test--with-async
+      (vidiot-gt-test--uploads-responder vidiot-gt-test--three-pages 5)
+    (with-temp-buffer
+      (vidiot-gt-test--seed-old-table "https://www.youtube.com/@x/videos")
+      (let ((before (buffer-string)))
+        (vidiot-gt-update-at-point)
+        (should (equal (buffer-string) before))
+        (should vidiot-gt-test--async-queue)
+        (should (= (length (vidiot-gt-test--jobs)) 1))
+        (should (string-match-p "updating"
+                                (overlay-get (car (vidiot-gt-test--jobs)) 'after-string)))
+        (vidiot-gt-test--drain)
+        (should (null (vidiot-gt-test--jobs)))
+        (should (equal (vidiot-gt-test--sorted-ids) '("v1" "v2" "v3" "v4" "v5")))))))
+
+(ert-deftest vidiot-gt-test/async-keeps-edits-made-meanwhile ()
+  "Text typed above and below the list while it updates is kept."
+  (vidiot-gt-test--with-async
+      (vidiot-gt-test--uploads-responder vidiot-gt-test--three-pages 5)
+    (with-temp-buffer
+      (vidiot-gt-test--seed-old-table "https://www.youtube.com/@x/videos")
+      (vidiot-gt-update-at-point)
+      (goto-char (point-min))
+      (insert "* typed above\n")
+      (goto-char (point-max))
+      (insert "typed below\n")
+      (vidiot-gt-test--drain)
+      (should (string-prefix-p "* typed above\n#+VIDIOT-GT_LIST: " (buffer-string)))
+      (should (string-suffix-p "\ntyped below\n" (buffer-string)))
+      (should (equal (vidiot-gt-test--sorted-ids) '("v1" "v2" "v3" "v4" "v5"))))))
+
+(ert-deftest vidiot-gt-test/async-keeps-a-note-typed-meanwhile ()
+  "A note written in the table while it updates survives the update."
+  (vidiot-gt-test--with-async
+      (vidiot-gt-test--uploads-responder vidiot-gt-test--three-pages 5)
+    (with-temp-buffer
+      (vidiot-gt-test--seed-old-table "https://www.youtube.com/@x/videos")
+      (vidiot-gt-update-at-point)
+      (goto-char (point-min))
+      (search-forward "| 1 |  |")
+      (backward-char 1)
+      (insert "seen")
+      (vidiot-gt-test--drain)
+      (should (equal (cdr (assoc 'note1
+                                 (seq-find (lambda (r) (equal (cdr (assoc 'video-id r)) "v2"))
+                                           (vidiot-gt-test--parsed-rows))))
+                     "seen")))))
+
+(ert-deftest vidiot-gt-test/async-changed-directive-is-not-written ()
+  "When the directive was edited during the update, nothing is written."
+  (vidiot-gt-test--with-async
+      (vidiot-gt-test--uploads-responder vidiot-gt-test--three-pages 5)
+    (with-temp-buffer
+      (vidiot-gt-test--seed-old-table "https://www.youtube.com/@x/videos")
+      (vidiot-gt-update-at-point)
+      (goto-char (point-min))
+      (end-of-line)
+      (insert " :newest=2")
+      (let ((edited (buffer-string)))
+        (vidiot-gt-test--drain)
+        (should (equal (buffer-string) edited))
+        (should (null (vidiot-gt-test--jobs)))))))
+
+(ert-deftest vidiot-gt-test/async-deleted-directive-is-not-written ()
+  "When the directive line was deleted during the update, nothing is written."
+  (vidiot-gt-test--with-async
+      (vidiot-gt-test--uploads-responder vidiot-gt-test--three-pages 5)
+    (with-temp-buffer
+      (vidiot-gt-test--seed-old-table "https://www.youtube.com/@x/videos")
+      (vidiot-gt-update-at-point)
+      (goto-char (point-min))
+      (delete-region (point) (line-beginning-position 2))
+      (let ((edited (buffer-string)))
+        (vidiot-gt-test--drain)
+        (should (equal (buffer-string) edited))))))
+
+(ert-deftest vidiot-gt-test/async-killed-buffer-is-ignored ()
+  "Answers that arrive after the buffer was killed are dropped quietly."
+  (vidiot-gt-test--with-async
+      (vidiot-gt-test--uploads-responder vidiot-gt-test--three-pages 5)
+    (let ((buffer (generate-new-buffer " *vidiot-gt-test*")))
+      (with-current-buffer buffer
+        (vidiot-gt-test--seed-old-table "https://www.youtube.com/@x/videos")
+        (vidiot-gt-update-at-point))
+      (kill-buffer buffer)
+      (vidiot-gt-test--drain)
+      (should (null vidiot-gt-test--async-queue)))))
+
+(ert-deftest vidiot-gt-test/async-keeps-point-on-its-text ()
+  "Point inside the table stays on the same text after the update."
+  (vidiot-gt-test--with-async
+      (vidiot-gt-test--uploads-responder vidiot-gt-test--three-pages 5)
+    (with-temp-buffer
+      (vidiot-gt-test--seed-old-table "https://www.youtube.com/@x/videos")
+      (vidiot-gt-update-at-point)
+      (goto-char (point-min))
+      (search-forward "| two |")
+      (backward-char 5)
+      (should (looking-at "two |"))
+      (vidiot-gt-test--drain)
+      (should (looking-at "two")))))
+
+(ert-deftest vidiot-gt-test/async-update-is-one-undo-step ()
+  "One undo reverts the whole update: the table and the scrape time."
+  (vidiot-gt-test--with-async
+      (vidiot-gt-test--uploads-responder vidiot-gt-test--three-pages 5)
+    (with-temp-buffer
+      (buffer-enable-undo)
+      (vidiot-gt-test--seed-old-table "https://www.youtube.com/@x/videos")
+      (undo-boundary)
+      (let ((before (buffer-string)))
+        (vidiot-gt-update-at-point)
+        (vidiot-gt-test--drain)
+        (should-not (equal (buffer-string) before))
+        (undo-boundary)
+        (let ((last-command nil))
+          (undo))
+        (should (equal (buffer-string) before))))))
+
+(ert-deftest vidiot-gt-test/async-second-update-of-a-directive-is-refused ()
+  "Updating a directive whose update is still running is refused."
+  (vidiot-gt-test--with-async
+      (vidiot-gt-test--uploads-responder vidiot-gt-test--three-pages 5)
+    (with-temp-buffer
+      (vidiot-gt-test--seed-old-table "https://www.youtube.com/@x/videos")
+      (vidiot-gt-update-at-point)
+      (should-error (vidiot-gt-update-at-point) :type 'user-error)
+      (should (= (length (vidiot-gt-test--jobs)) 1)))))
+
+(ert-deftest vidiot-gt-test/async-update-all-runs-a-few-at-a-time ()
+  "`update-all' runs at most `vidiot-gt-max-parallel' updates at once,
+and reports once at the end."
+  (let* ((names '("a" "b" "c" "d" "e"))
+         (channels (mapcar (lambda (n) (list n (list (concat "v" n) "2026-11-27T10:00:00Z" n)))
+                           names))
+         (most 0)
+         (last-message nil))
+    (vidiot-gt-test--with-async (vidiot-gt-test--channel-responder channels)
+      (cl-letf (((symbol-function 'message)
+                 (lambda (fmt &rest args)
+                   (setq last-message (and fmt (apply #'format fmt args))))))
+        (with-temp-buffer
+          (org-mode)
+          (dolist (n names)
+            (insert "#+VIDIOT-GT_LIST: https://www.youtube.com/@" n "\n\n"))
+          (let ((vidiot-gt-max-parallel 2))
+            (vidiot-gt-update-all)
+            (while vidiot-gt-test--async-queue
+              (setq most (max most (seq-count (lambda (ov)
+                                                (eq (overlay-get ov 'vidiot-gt-state) 'running))
+                                              (vidiot-gt-test--jobs))))
+              (vidiot-gt-test--drain 1)))
+          (should (= most 2))
+          (should (null (vidiot-gt-test--jobs)))
+          (should (equal (vidiot-gt-test--sorted-ids) '("va" "vb" "vc" "vd" "ve")))
+          (should (equal last-message "vidiot-gt: updated 5 of 5 lists")))))))
+
+(ert-deftest vidiot-gt-test/async-a-failed-list-leaves-the-others ()
+  "A list whose fetch fails is left as it was; the others are written."
+  (let ((last-message nil))
+    (vidiot-gt-test--with-async
+        (vidiot-gt-test--channel-responder '(("a" ("va" "2026-11-27T10:00:00Z" "a"))))
+      (cl-letf (((symbol-function 'message)
+                 (lambda (fmt &rest args)
+                   (setq last-message (and fmt (apply #'format fmt args))))))
+        (with-temp-buffer
+          (org-mode)
+          (insert "#+VIDIOT-GT_LIST: https://www.youtube.com/@bad\n\n"
+                  "#+VIDIOT-GT_LIST: https://www.youtube.com/@a\n")
+          (vidiot-gt-update-all)
+          (vidiot-gt-test--drain)
+          (should (equal (vidiot-gt-test--first-line)
+                         "#+VIDIOT-GT_LIST: https://www.youtube.com/@bad"))
+          (should (equal (vidiot-gt-test--sorted-ids) '("va")))
+          (should (null (vidiot-gt-test--jobs)))
+          (should (string-match-p "updated 1 of 2 lists; failed: @bad: YouTube API error: channel unavailable"
+                                  last-message)))))))
+
+(ert-deftest vidiot-gt-test/async-cancel-stops-every-update ()
+  "`vidiot-gt-cancel' ends the running and queued updates; nothing is written."
+  (vidiot-gt-test--with-async
+      (vidiot-gt-test--channel-responder '(("a" ("va" "2026-11-27T10:00:00Z" "a"))
+                                           ("b" ("vb" "2026-11-27T10:00:00Z" "b"))))
+    (with-temp-buffer
+      (org-mode)
+      (insert "#+VIDIOT-GT_LIST: https://www.youtube.com/@a\n\n"
+              "#+VIDIOT-GT_LIST: https://www.youtube.com/@b\n")
+      (let ((before (buffer-string))
+            (vidiot-gt-max-parallel 1))
+        (vidiot-gt-update-all)
+        (vidiot-gt-cancel)
+        (should (null (vidiot-gt-test--jobs)))
+        (vidiot-gt-test--drain)
+        (should (equal (buffer-string) before))))))
+
 ;;; Fixture: a real org file's playlist section
 
 (defconst vidiot-gt-test--fixture

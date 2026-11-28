@@ -23,6 +23,7 @@ An Emacs package for managing YouTube playlist information in org-mode files. Us
 - Preserves manual notes across updates
 - Records each list's scrape time and refreshes only what is newer;
   `C-u` scrapes in full
+- Fetches in the background (at most 4 lists at once); `vidiot-gt-cancel`
 - Keeps annotated rows that leave the fetch, with the index they had
 - Five directive filters: `:offset`, `:newest`, `:min-length`,
   `:since`, `:match`
@@ -186,6 +187,49 @@ on the directive, the update is a refresh:
 A full scrape is the old behaviour: every page, fresh metadata,
 unannotated rows the fetch lacks are dropped.
 
+### Background Updates
+
+The commands go through `vidiot-gt--update-directive`, which runs the
+synchronous `vidiot-gt--update-at-point` or starts a background job
+(`vidiot-gt--start-update`), as `vidiot-gt--async-p` says
+(`vidiot-gt-async`, never in batch Emacs).  Both share the pieces of
+an update:
+
+- `vidiot-gt--directive-plan`: the directive parsed into a plist
+  (body, URL, filters, playlist ID or handle, incremental, scrape time)
+- `vidiot-gt--fetch-options`: keep-p, limit, stop-p, skip-p and
+  not-new-p for the fetch
+- `vidiot-gt--final-rows`: the new table from the fetched videos and
+  the current rows
+- `vidiot-gt--write-update`: writes the table with
+  `replace-region-contents` (point and markers stay on their text;
+  a function source works with both the Emacs 30 and 31 signatures)
+  and the scrape time, in one `with-undo-amalgamate` group
+
+The fetch layer is split into URL builders (`--playlist-items-url`,
+`--video-details-url`, `--uploads-url`) and response readers
+(`--durations-from-response`, `--uploads-from-response`), shared by
+the blocking fetchers and the async ones
+(`--fetch-all-videos-async`, `--fetch-durations-async`), which take
+a REQUEST function of a URL and a callback.  Pagination state is a
+plist advanced by `vidiot-gt--page-state-next` in both.
+
+A job is an overlay on its directive line (front-advance, so text
+typed at the line start goes before it) holding `vidiot-gt-state`
+(queued, running, done, failed), `vidiot-gt-plan`, `vidiot-gt-batch`,
+`vidiot-gt-request` (the url buffer, killed by `vidiot-gt-cancel`)
+and `vidiot-gt-error`.  No Lisp variable holds job state (user's
+choice, 2026-11-28).  `vidiot-gt--job-request` drops answers once the
+overlay is deleted (cancel, killed buffer).  `vidiot-gt--job-write`
+writes only when the directive line still reads as the plan's body,
+and reads the table again first.  Batch jobs stay, marked, until
+`vidiot-gt--batch-advance` sees none queued or running; then it
+reports and deletes them.
+
+Async tests stub `vidiot-gt--fetch-json-async` to queue requests and
+answer them with `vidiot-gt-test--drain`, so a test can edit the
+buffer mid-update; `vidiot-gt--async-p` is stubbed to t.
+
 ### Update Flow Notes
 
 - The date column comes from `contentDetails.videoPublishedAt`, not
@@ -218,6 +262,7 @@ unannotated rows the fetch lacks are dropped.
 - `vidiot-gt-update-all` - Update all playlist tables in buffer (interactive)
 - `vidiot-gt-update-at-point` - Update only the directive at point (interactive)
 - `vidiot-gt-ctrl-c-ctrl-c` - For `org-ctrl-c-ctrl-c-hook`: on a directive line, update it and claim C-c C-c; elsewhere return nil
+- `vidiot-gt-cancel` - Cancel the background updates of the buffer
 - `vidiot-gt-strip-vtt-tags` - Remove WebVTT markup tags from region or buffer (interactive)
 - `vidiot-gt-dedup-vtt-lines` - Remove the caption lines YouTube automatic captions repeat from cue to cue (interactive)
 

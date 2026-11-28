@@ -291,6 +291,29 @@ Two interactive commands are available:
   playlist's update.  Useful in buffers with many playlists where a
   full-buffer update would be slow or burn extra API quota.
 
+*In the background*
+
+Both commands fetch in the background: they return at once, Emacs
+stays usable, and each table is written when its fetch is done.  The
+directive line shows =[vidiot-gt: updating...]= meanwhile.
+
+- You can keep editing, in the same buffer too.  The table is read
+  again just before it is written, so notes you type in it meanwhile
+  are kept, and point stays on the text it was on.
+- If you edit or delete the directive line during the update, the
+  table is not written.  Closing the buffer drops the update.
+- Each table is written as a single undo step.
+- =vidiot-gt-update-all= updates at most =vidiot-gt-max-parallel=
+  (4) lists at once, shows how many are done, and ends with one
+  message, such as =vidiot-gt: updated 4 of 5 lists; failed: @x: ...=.
+  A list that fails is left as it was; the others are written.
+- Updating a list that is already updating is refused.
+- =M-x vidiot-gt-cancel= cancels every update running or queued in
+  the buffer.
+
+Set =vidiot-gt-async= to nil to make the commands wait for the
+fetch instead.  In batch Emacs they always wait.
+
 To make =C-c C-c= on a =#+VIDIOT-GT_LIST:= line update that
 directive, add =vidiot-gt-ctrl-c-ctrl-c= to =org-ctrl-c-ctrl-c-hook=:
 
@@ -459,6 +482,13 @@ existing directives in your files must be renamed to match.
 
 #+begin_src elisp
 (setq vidiot-gt-directive "#+VIDIOT-GT_LIST")  ; Default
+#+end_src
+
+** Background Updates
+
+#+begin_src elisp
+(setq vidiot-gt-async t)          ; Default: fetch in the background
+(setq vidiot-gt-max-parallel 4)   ; Default: lists updated at once
 #+end_src
 
 ** Scrape Margin

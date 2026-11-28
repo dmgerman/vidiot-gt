@@ -99,6 +99,18 @@ The directive should be followed by a colon and URL in org files."
   :type 'string
   :group 'vidiot-gt)
 
+(defcustom vidiot-gt-async t
+  "When non-nil, the update commands fetch in the background.
+Emacs stays usable while the lists update, and each table is written
+when its fetch is done.  Batch Emacs always fetches synchronously."
+  :type 'boolean
+  :group 'vidiot-gt)
+
+(defcustom vidiot-gt-max-parallel 4
+  "How many lists `vidiot-gt-update-all' updates at once in the background."
+  :type 'integer
+  :group 'vidiot-gt)
+
 (defcustom vidiot-gt-scrape-margin 86400
   "Seconds before the last scrape that a refresh still looks at.
 A refresh of a channel stops at the first page whose videos were all
@@ -274,78 +286,123 @@ Return \"N/A\" if ISO8601-DATE is nil or invalid."
                        "&")))
     (concat base-url "?" param-string)))
 
+(defun vidiot-gt--read-json-response ()
+  "Parse the JSON body of the HTTP response in the current buffer.
+Signal an error carrying the API's message when the body is an API
+error."
+  ;; Set buffer encoding to UTF-8 to handle international characters correctly
+  (set-buffer-multibyte t)
+  (goto-char (point-min))
+  (re-search-forward "^$")
+  (decode-coding-region (point) (point-max) 'utf-8)
+  (let* ((json-object-type 'alist)
+         (json-array-type 'list)
+         (json-key-type 'symbol)
+         (response (json-read)))
+    ;; Check for API errors
+    (when (assoc 'error response)
+      (let* ((error-info (cdr (assoc 'error response)))
+             (message (cdr (assoc 'message error-info))))
+        (error "YouTube API error: %s" message)))
+    response))
+
 (defun vidiot-gt--fetch-json (url)
   "Fetch and parse JSON from URL synchronously.
 Returns parsed JSON or signals error."
   (let ((url-request-method "GET")
         (url-request-extra-headers '(("Content-Type" . "application/json"))))
     (with-current-buffer (url-retrieve-synchronously url t)
-      ;; Set buffer encoding to UTF-8 to handle international characters correctly
-      (set-buffer-multibyte t)
-      (goto-char (point-min))
-      (re-search-forward "^$")
-      (decode-coding-region (point) (point-max) 'utf-8)
-      (let* ((json-object-type 'alist)
-             (json-array-type 'list)
-             (json-key-type 'symbol)
-             (response (json-read)))
-        (kill-buffer)
-        ;; Check for API errors
-        (when (assoc 'error response)
-          (let* ((error-info (cdr (assoc 'error response)))
-                 (message (cdr (assoc 'message error-info))))
-            (error "YouTube API error: %s" message)))
-        response))))
+      (unwind-protect
+          (vidiot-gt--read-json-response)
+        (kill-buffer)))))
+
+(defun vidiot-gt--fetch-json-async (url callback errback)
+  "Fetch and parse JSON from URL in the background.
+Call CALLBACK with the parsed response, or ERRBACK with a message
+saying why there is none.  Return the buffer of the request, which
+`vidiot-gt-cancel' kills to abandon it."
+  (let ((url-request-method "GET")
+        (url-request-extra-headers '(("Content-Type" . "application/json"))))
+    (url-retrieve
+     url
+     (lambda (status)
+       ;; An HTTP error (quota, bad key) still carries the API's JSON
+       ;; explanation, so read the body first and fall back to the
+       ;; transport error only when there is no body to read.
+       (let ((outcome (condition-case err
+                          (list 'ok (vidiot-gt--read-json-response))
+                        (error (list 'error
+                                     (if (and (plist-get status :error)
+                                              (not (string-prefix-p
+                                                    "YouTube API error"
+                                                    (error-message-string err))))
+                                         (format "%s" (plist-get status :error))
+                                       (error-message-string err)))))))
+         (kill-buffer (current-buffer))
+         (pcase outcome
+           (`(ok ,response) (funcall callback response))
+           (`(error ,message) (funcall errback message)))))
+     nil t t)))
+
+(defun vidiot-gt--require-api-key ()
+  "Return the API key, or signal an error saying how to set one."
+  (or (vidiot-gt--get-api-key)
+      (error "YouTube API key not set.  Use M-x customize-variable vidiot-gt-api-key or add to authinfo")))
+
+(defun vidiot-gt--playlist-items-url (playlist-id &optional page-token)
+  "Return the request URL for a page of PLAYLIST-ID's items.
+Optional PAGE-TOKEN selects a page after the first."
+  (let* ((params `(("part" . "snippet,contentDetails")
+                   ("playlistId" . ,playlist-id)
+                   ("maxResults" . ,(number-to-string vidiot-gt-max-results))
+                   ("key" . ,(vidiot-gt--require-api-key))))
+         (params (if page-token
+                     (cons `("pageToken" . ,page-token) params)
+                   params)))
+    (vidiot-gt--api-url "playlistItems" params)))
 
 (defun vidiot-gt--fetch-playlist-items (playlist-id &optional page-token)
   "Fetch playlist items for PLAYLIST-ID.
 Optional PAGE-TOKEN for pagination."
-  (let ((api-key (vidiot-gt--get-api-key)))
-    (unless api-key
-      (error "YouTube API key not set.  Use M-x customize-variable vidiot-gt-api-key or add to authinfo"))
-    (let* ((params `(("part" . "snippet,contentDetails")
-                     ("playlistId" . ,playlist-id)
-                     ("maxResults" . ,(number-to-string vidiot-gt-max-results))
-                     ("key" . ,api-key)))
-           (params (if page-token
-                       (cons `("pageToken" . ,page-token) params)
-                     params))
-           (url (vidiot-gt--api-url "playlistItems" params)))
-      (vidiot-gt--fetch-json url))))
+  (vidiot-gt--fetch-json (vidiot-gt--playlist-items-url playlist-id page-token)))
+
+(defun vidiot-gt--video-details-url (video-ids)
+  "Return the request URL for the durations of VIDEO-IDS."
+  (vidiot-gt--api-url "videos"
+                      `(("part" . "contentDetails")
+                        ("id" . ,(mapconcat #'identity video-ids ","))
+                        ("key" . ,(vidiot-gt--require-api-key)))))
 
 (defun vidiot-gt--fetch-video-details (video-ids)
   "Fetch video details (duration) for VIDEO-IDS list."
-  (let ((api-key (vidiot-gt--get-api-key)))
-    (unless api-key
-      (error "YouTube API key not set"))
-    (let* ((ids-string (mapconcat #'identity video-ids ","))
-           (params `(("part" . "contentDetails")
-                     ("id" . ,ids-string)
-                     ("key" . ,api-key)))
-           (url (vidiot-gt--api-url "videos" params)))
-      (vidiot-gt--fetch-json url))))
+  (vidiot-gt--fetch-json (vidiot-gt--video-details-url video-ids)))
+
+(defun vidiot-gt--uploads-url (handle)
+  "Return the request URL for the channel HANDLE's uploads playlist."
+  (vidiot-gt--api-url "channels"
+                      `(("part" . "contentDetails")
+                        ("forHandle" . ,handle)
+                        ("key" . ,(vidiot-gt--require-api-key)))))
+
+(defun vidiot-gt--uploads-from-response (response handle)
+  "Return the uploads playlist ID in RESPONSE, the channel lookup of HANDLE."
+  (let ((items (cdr (assoc 'items response))))
+    (unless items
+      (error "Channel not found: %s" handle))
+    (let* ((channel (car items))
+           (content-details (cdr (assoc 'contentDetails channel)))
+           (related-playlists (cdr (assoc 'relatedPlaylists content-details)))
+           (uploads (cdr (assoc 'uploads related-playlists))))
+      (unless uploads
+        (error "Could not find uploads playlist for channel: %s" handle))
+      uploads)))
 
 (defun vidiot-gt--fetch-uploads-playlist-id (handle)
   "Fetch the uploads playlist ID for a channel HANDLE.
 HANDLE should be in the format @username."
-  (let ((api-key (vidiot-gt--get-api-key)))
-    (unless api-key
-      (error "YouTube API key not set"))
-    (let* ((params `(("part" . "contentDetails")
-                     ("forHandle" . ,handle)
-                     ("key" . ,api-key)))
-           (url (vidiot-gt--api-url "channels" params))
-           (response (vidiot-gt--fetch-json url))
-           (items (cdr (assoc 'items response))))
-      (unless items
-        (error "Channel not found: %s" handle))
-      (let* ((channel (car items))
-             (content-details (cdr (assoc 'contentDetails channel)))
-             (related-playlists (cdr (assoc 'relatedPlaylists content-details)))
-             (uploads (cdr (assoc 'uploads related-playlists))))
-        (unless uploads
-          (error "Could not find uploads playlist for channel: %s" handle))
-        uploads))))
+  (vidiot-gt--uploads-from-response
+   (vidiot-gt--fetch-json (vidiot-gt--uploads-url handle))
+   handle))
 
 (defun vidiot-gt--parse-video-from-item (item duration-alist)
   "Parse a video alist from playlist ITEM and DURATION-ALIST."
@@ -386,36 +443,94 @@ HANDLE should be in the format @username."
   "Return the video ID carried by playlist ITEM."
   (cdr (assoc 'videoId (cdr (assoc 'contentDetails item)))))
 
+(defun vidiot-gt--durations-from-response (response)
+  "Return an alist from video ID (a symbol) to duration, read from RESPONSE."
+  (mapcar (lambda (item)
+            (let* ((id (cdr (assoc 'id item)))
+                   (content (cdr (assoc 'contentDetails item)))
+                   (duration (cdr (assoc 'duration content))))
+              (cons (intern id) duration)))
+          (cdr (assoc 'items response))))
+
 (defun vidiot-gt--fetch-durations (video-ids)
   "Return an alist mapping each of VIDEO-IDS (as a symbol) to its duration.
 Requests are split into batches of 50, the API's per-call limit."
   (apply #'append
          (mapcar (lambda (chunk)
-                   (let* ((response (vidiot-gt--fetch-video-details chunk))
-                          (items (cdr (assoc 'items response))))
-                     (mapcar (lambda (item)
-                               (let* ((id (cdr (assoc 'id item)))
-                                      (content (cdr (assoc 'contentDetails item)))
-                                      (duration (cdr (assoc 'duration content))))
-                                 (cons (intern id) duration)))
-                             items)))
+                   (vidiot-gt--durations-from-response
+                    (vidiot-gt--fetch-video-details chunk)))
                  (vidiot-gt--chunk-list video-ids 50))))
+
+(defun vidiot-gt--duration-ids (items skip-p)
+  "Return the IDs of the videos in ITEMS whose duration is needed.
+SKIP-P is a predicate on a video alist that has no duration yet; the
+videos it accepts cannot become new rows, so they need none."
+  (mapcar (lambda (video) (cdr (assoc 'id video)))
+          (seq-remove (or skip-p #'ignore)
+                      (mapcar (lambda (item)
+                                (vidiot-gt--parse-video-from-item item nil))
+                              items))))
 
 (defun vidiot-gt--videos-from-items (items &optional skip-p)
   "Parse one page of playlist ITEMS into video alists.
 Durations for the whole page are fetched in a single request, except
-for the videos SKIP-P accepts (a predicate on a video alist that has
-no duration yet): those cannot become new rows, so they get none."
-  (let* ((ids (mapcar (lambda (video) (cdr (assoc 'id video)))
-                      (seq-remove (or skip-p #'ignore)
-                                  (mapcar (lambda (item)
-                                            (vidiot-gt--parse-video-from-item item nil))
-                                          items))))
+for the videos SKIP-P accepts (see `vidiot-gt--duration-ids')."
+  (let* ((ids (vidiot-gt--duration-ids items skip-p))
          (duration-alist (when ids
                            (vidiot-gt--fetch-durations ids))))
     (mapcar (lambda (item)
               (vidiot-gt--parse-video-from-item item duration-alist))
             items)))
+
+(defun vidiot-gt--unique-items (items seen)
+  "Return (UNIQUE . SEEN): ITEMS without repeated videos, and the IDs seen.
+SEEN lists the video IDs of earlier pages; an item whose video was
+seen before, there or earlier on this page, is dropped."
+  (let ((result (seq-reduce
+                 (lambda (acc item)
+                   (let ((id (vidiot-gt--item-video-id item)))
+                     (if (member id (cdr acc))
+                         acc
+                       (cons (cons item (car acc)) (cons id (cdr acc))))))
+                 items
+                 (cons nil seen))))
+    (cons (nreverse (car result)) (cdr result))))
+
+(defun vidiot-gt--page-state-next (state response videos seen keep-p limit stop-page-p)
+  "Return pagination STATE after one page.
+RESPONSE is the page as the API returned it, VIDEOS its parsed new
+videos and SEEN the video IDs seen so far.  KEEP-P, LIMIT and
+STOP-PAGE-P decide whether this page ends the fetch, as described in
+`vidiot-gt--fetch-all-videos'.  STATE is a plist, initially nil."
+  (let* ((token (cdr (assoc 'nextPageToken response)))
+         (kept (+ (or (plist-get state :kept) 0)
+                  (if limit (seq-count (or keep-p #'always) videos) 0)))
+         (complete (null token)))
+    (list :chunks (cons videos (plist-get state :chunks))
+          :fetched (+ (or (plist-get state :fetched) 0) (length videos))
+          :kept kept
+          :total (or (plist-get state :total)
+                     (cdr (assoc 'totalResults (cdr (assoc 'pageInfo response)))))
+          :seen seen
+          :token token
+          :complete complete
+          :done (or complete
+                    (and limit (>= kept limit))
+                    (and stop-page-p (funcall stop-page-p videos))))))
+
+(defun vidiot-gt--page-state-result (state)
+  "Return (TOTAL . VIDEOS) for the finished pagination STATE."
+  (let ((fetched (plist-get state :fetched))
+        (reported-total (plist-get state :total)))
+    (cons (if (or (plist-get state :complete) (null reported-total))
+              fetched
+            ;; A reported total below what we actually fetched would
+            ;; push absolute positions negative; the fetch count is
+            ;; the safer floor.
+            (max reported-total fetched))
+          ;; The chunks hold the pages newest-page-first, each page itself
+          ;; newest-first; reversing both levels yields oldest-first.
+          (cl-loop for chunk in (plist-get state :chunks) nconc (reverse chunk)))))
 
 (defun vidiot-gt--fetch-all-videos (playlist-id &optional keep-p limit stop-page-p skip-p)
   "Fetch videos from PLAYLIST-ID, handling pagination.
@@ -437,48 +552,59 @@ otherwise TOTAL is the total the API reports.
 
 SKIP-P is a predicate on a video: no duration is fetched for the
 videos it accepts (see `vidiot-gt--videos-from-items')."
-  (let ((chunks '())
-        (fetched 0)
-        (kept 0)
-        (reported-total nil)
-        (seen-ids (make-hash-table :test 'equal))
-        (page-token nil)
-        (complete nil)
-        (done nil))
-    (while (not done)
-      (let* ((response (vidiot-gt--fetch-playlist-items playlist-id page-token))
-             (items (cdr (assoc 'items response)))
-             (next-page-token (cdr (assoc 'nextPageToken response)))
-             ;; Deduplicate by video-id, keeping the first occurrence.
-             (unique (cl-remove-if (lambda (item)
-                                     (let ((id (vidiot-gt--item-video-id item)))
-                                       (if (gethash id seen-ids)
-                                           t
-                                         (puthash id t seen-ids)
-                                         nil)))
-                                   items))
-             (videos (vidiot-gt--videos-from-items unique skip-p)))
-        (unless reported-total
-          (setq reported-total (cdr (assoc 'totalResults
-                                           (cdr (assoc 'pageInfo response))))))
-        (push videos chunks)
-        (setq fetched (+ fetched (length videos)))
-        (when limit
-          (setq kept (+ kept (seq-count (or keep-p #'always) videos))))
-        (setq page-token next-page-token)
-        (setq complete (null next-page-token))
-        (setq done (or complete
-                       (and limit (>= kept limit))
-                       (and stop-page-p (funcall stop-page-p videos))))))
-    (cons (if (or complete (null reported-total))
-              fetched
-            ;; A reported total below what we actually fetched would
-            ;; push absolute positions negative; the fetch count is
-            ;; the safer floor.
-            (max reported-total fetched))
-          ;; CHUNKS holds the pages newest-page-first, each page itself
-          ;; newest-first; reversing both levels yields oldest-first.
-          (cl-loop for chunk in chunks nconc (reverse chunk)))))
+  (let ((state nil))
+    (while (not (plist-get state :done))
+      (let* ((response (vidiot-gt--fetch-playlist-items
+                        playlist-id (plist-get state :token)))
+             (unique (vidiot-gt--unique-items (cdr (assoc 'items response))
+                                              (plist-get state :seen)))
+             (videos (vidiot-gt--videos-from-items (car unique) skip-p)))
+        (setq state (vidiot-gt--page-state-next
+                     state response videos (cdr unique) keep-p limit stop-page-p))))
+    (vidiot-gt--page-state-result state)))
+
+(defun vidiot-gt--fetch-durations-async (video-ids request callback &optional found)
+  "Fetch the durations of VIDEO-IDS with REQUEST, 50 at a time.
+Call CALLBACK with the alist `vidiot-gt--fetch-durations' returns.
+REQUEST is a function of a URL and a function to call with the
+response.  FOUND holds the durations of earlier batches."
+  (if (null video-ids)
+      (funcall callback found)
+    (funcall request
+             (vidiot-gt--video-details-url (seq-take video-ids 50))
+             (lambda (response)
+               (vidiot-gt--fetch-durations-async
+                (seq-drop video-ids 50) request callback
+                (append found (vidiot-gt--durations-from-response response)))))))
+
+(defun vidiot-gt--fetch-all-videos-async (playlist-id request callback
+                                                      &optional keep-p limit stop-page-p skip-p
+                                                      state)
+  "Fetch videos from PLAYLIST-ID with REQUEST, without blocking.
+Call CALLBACK with the (TOTAL . VIDEOS) that
+`vidiot-gt--fetch-all-videos' would return for KEEP-P, LIMIT,
+STOP-PAGE-P and SKIP-P.  REQUEST is a function of a URL and a function
+to call with the response; failures are its business.  STATE is the
+pagination state so far, nil for the first page."
+  (funcall
+   request
+   (vidiot-gt--playlist-items-url playlist-id (plist-get state :token))
+   (lambda (response)
+     (let ((unique (vidiot-gt--unique-items (cdr (assoc 'items response))
+                                            (plist-get state :seen))))
+       (vidiot-gt--fetch-durations-async
+        (vidiot-gt--duration-ids (car unique) skip-p)
+        request
+        (lambda (duration-alist)
+          (let* ((videos (mapcar (lambda (item)
+                                   (vidiot-gt--parse-video-from-item item duration-alist))
+                                 (car unique)))
+                 (next (vidiot-gt--page-state-next
+                        state response videos (cdr unique) keep-p limit stop-page-p)))
+            (if (plist-get next :done)
+                (funcall callback (vidiot-gt--page-state-result next))
+              (vidiot-gt--fetch-all-videos-async
+               playlist-id request callback keep-p limit stop-page-p skip-p next)))))))))
 
 ;;; Table Parsing Functions
 
@@ -871,24 +997,22 @@ fetched video."
                     (when secs (format "PT%dS" secs)))))
    min-length since match))
 
-(defun vidiot-gt--update-at-point (&optional full)
-  "Update YouTube playlist table at current directive line.
-Return t on success; return nil when point is not on a directive.
-Signal `user-error' when the directive is malformed.
+(defun vidiot-gt--directive-regexp ()
+  "Return the regexp matching a directive line; group 1 is its body."
+  (concat "^[[:space:]]*" (regexp-quote vidiot-gt-directive)
+          ":[[:space:]]+\\(.+\\)$"))
 
-When the directive carries a `:scraped' time and FULL is nil, only
-what is newer than that time is fetched: existing rows are kept, new
-videos are added, and the filters apply to the combined table.
-Otherwise (no scrape time yet, or FULL) the whole playlist is fetched
-and rows it no longer has are dropped unless annotated.  After a
-successful update the directive records the time it was scraped."
+(defun vidiot-gt--directive-plan (full)
+  "Return the update plan for the directive on the line at point.
+Return nil when the line is not a directive; signal `user-error' when
+it is malformed.  FULL asks for a full scrape even when the directive
+has a `:scraped' time.  The plan is a plist of the directive's BODY,
+URL, parameters, PLAYLIST-ID or HANDLE, whether the update is
+INCREMENTAL, and the SCRAPE-TIME to record."
   (save-excursion
     (beginning-of-line)
-    (when (looking-at (concat "^[[:space:]]*"
-                              (regexp-quote vidiot-gt-directive)
-                              ":[[:space:]]+\\(.+\\)$"))
-      (let* ((directive-start (point))
-             (line (string-trim (match-string 1)))
+    (when (looking-at (vidiot-gt--directive-regexp))
+      (let* ((line (string-trim (match-string 1)))
              (parsed (vidiot-gt--parse-directive-args line))
              (url (car parsed))
              (_ (unless url
@@ -901,138 +1025,447 @@ successful update the directive records the time it was scraped."
              (params (cadr parsed))
              (offset (or (cdr (assq 'offset params)) 0))
              (newest (cdr (assq 'newest params)))
-             (min-length (or (cdr (assq 'min-length params)) 0))
-             (since (cdr (assq 'since params)))
-             (match (cdr (assq 'match params)))
              (scraped (cdr (assq 'scraped params)))
-             (incremental (and scraped (not full)))
-             ;; Taken before fetching, so a video uploaded during the
-             ;; fetch is still newer than the recorded time.
-             (scrape-time (vidiot-gt--now))
              (_ (when (and newest (> offset 0))
                   (user-error
                    "%s: :offset counts from the oldest video and :newest from the newest; use one or the other"
                    vidiot-gt-directive)))
              ;; Try to extract playlist ID, or get it from channel handle
              (playlist-id (vidiot-gt--extract-playlist-id url))
-             (channel-handle (unless playlist-id
-                               (vidiot-gt--extract-channel-handle url))))
-        ;; If we have a channel handle, fetch its uploads playlist ID
-        (when (and channel-handle (not playlist-id))
-          (message "Fetching channel info for %s..." channel-handle)
-          (setq playlist-id (vidiot-gt--channel-tab-playlist-id
-                             (vidiot-gt--fetch-uploads-playlist-id channel-handle)
-                             url)))
-
-        (unless playlist-id
+             (handle (unless playlist-id
+                       (vidiot-gt--extract-channel-handle url))))
+        (unless (or playlist-id handle)
           (error "Could not extract playlist ID or channel handle from: %s" url))
+        (list :body line
+              :url url
+              :offset offset
+              :newest newest
+              :min-length (or (cdr (assq 'min-length params)) 0)
+              :since (cdr (assq 'since params))
+              :match (cdr (assq 'match params))
+              :scraped scraped
+              :incremental (and scraped (not full))
+              ;; Taken before fetching, so a video uploaded during the
+              ;; fetch is still newer than the recorded time.
+              :scrape-time (vidiot-gt--now)
+              :playlist-id playlist-id
+              :handle handle)))))
 
-        (let ((active (delq nil
-                            (list (when incremental
-                                    (format "since last scrape %s" scraped))
-                                  (when (> offset 0)
-                                    (format "skipping first %d" offset))
-                                  (when newest (format "newest %d" newest))
-                                  (when (> min-length 0)
-                                    (format ">=%d minutes" min-length))
-                                  (when since (format "since %s" since))
-                                  (when match (format "matching %s" match))))))
-          (if active
-              (message "Fetching playlist %s (%s)..."
-                       playlist-id (mapconcat #'identity active ", "))
-            (message "Fetching playlist %s..." playlist-id)))
-        (let* ((table-bounds (save-excursion
-                               (forward-line 1)
-                               (vidiot-gt--find-table-after-point)))
-               (old-rows (when table-bounds
-                           (vidiot-gt--parse-table (car table-bounds)
-                                                   (cdr table-bounds))))
-               (known-ids (when incremental
-                            (mapcar (lambda (row) (cdr (assoc 'video-id row)))
-                                    old-rows)))
-               (cutoff (when incremental (vidiot-gt--scrape-cutoff scraped)))
-               ;; On a refresh, a video is new unless the table has it or
-               ;; it predates the last scrape: then it was left out before
-               ;; (by `:newest' or a filter) and stays out.
-               (not-new-p (lambda (video)
-                            (and incremental
-                                 (or (member (cdr (assoc 'id video)) known-ids)
-                                     (vidiot-gt--added-before-p video cutoff)))))
-               (keep-p (lambda (video)
-                         (vidiot-gt--video-keep-p video min-length since match)))
-               ;; A duration is only worth a request for a video that can
-               ;; still become a row: a new one, passing the filters that
-               ;; need no duration.
-               (skip-p (lambda (video)
-                         (or (funcall not-new-p video)
-                             (not (vidiot-gt--video-keep-p video 0 since match)))))
+(defun vidiot-gt--plan-label (plan)
+  "Return a short name, for messages, of the list that PLAN is for."
+  (or (plist-get plan :handle)
+      (concat "list=" (plist-get plan :playlist-id))))
+
+(defun vidiot-gt--announce-fetch (plan playlist-id)
+  "Say that PLAYLIST-ID is being fetched, with the filters of PLAN."
+  (let* ((offset (plist-get plan :offset))
+         (newest (plist-get plan :newest))
+         (min-length (plist-get plan :min-length))
+         (since (plist-get plan :since))
+         (match (plist-get plan :match))
+         (active (delq nil
+                       (list (when (plist-get plan :incremental)
+                               (format "since last scrape %s" (plist-get plan :scraped)))
+                             (when (> offset 0)
+                               (format "skipping first %d" offset))
+                             (when newest (format "newest %d" newest))
+                             (when (> min-length 0)
+                               (format ">=%d minutes" min-length))
+                             (when since (format "since %s" since))
+                             (when match (format "matching %s" match))))))
+    (if active
+        (message "Fetching playlist %s (%s)..."
+                 playlist-id (mapconcat #'identity active ", "))
+      (message "Fetching playlist %s..." playlist-id))))
+
+(defun vidiot-gt--table-at-directive ()
+  "Return (BOUNDS . ROWS) for the table of the directive on this line.
+BOUNDS is the table's (START . END), or nil when it has none yet."
+  (let ((bounds (save-excursion
+                  (forward-line 1)
+                  (vidiot-gt--find-table-after-point))))
+    (cons bounds
+          (when bounds
+            (vidiot-gt--parse-table (car bounds) (cdr bounds))))))
+
+(defun vidiot-gt--fetch-options (plan playlist-id known-ids)
+  "Return, as a plist, the predicates for fetching PLAYLIST-ID for PLAN.
+KNOWN-IDS are the videos the table held when the update started;
+they matter only for an incremental update.  The plist holds KEEP-P,
+LIMIT, STOP-P and SKIP-P for `vidiot-gt--fetch-all-videos', and
+NOT-NEW-P, which tells the videos that must not become new rows."
+  (let* ((incremental (plist-get plan :incremental))
+         (min-length (plist-get plan :min-length))
+         (since (plist-get plan :since))
+         (match (plist-get plan :match))
+         (cutoff (when incremental
+                   (vidiot-gt--scrape-cutoff (plist-get plan :scraped))))
+         ;; On a refresh, a video is new unless the table has it or it
+         ;; predates the last scrape: then it was left out before (by
+         ;; `:newest' or a filter) and stays out.
+         (not-new-p (lambda (video)
+                      (and incremental
+                           (or (member (cdr (assoc 'id video)) known-ids)
+                               (vidiot-gt--added-before-p video cutoff))))))
+    (list :keep-p (lambda (video)
+                    (vidiot-gt--video-keep-p video min-length since match))
+          :limit (plist-get plan :newest)
+          :stop-p (vidiot-gt--any-stop-function
+                   (vidiot-gt--stop-page-function playlist-id since)
+                   (when incremental
+                     (vidiot-gt--scrape-stop-function
+                      playlist-id (plist-get plan :scraped))))
+          ;; A duration is only worth a request for a video that can
+          ;; still become a row: a new one, passing the filters that
+          ;; need no duration.
+          :skip-p (lambda (video)
+                    (or (funcall not-new-p video)
+                        (not (vidiot-gt--video-keep-p video 0 since match))))
+          :not-new-p not-new-p)))
+
+(defun vidiot-gt--final-rows (plan options old-rows fetched)
+  "Return (ROWS SURVIVORS FRESH): the table after fetching FETCHED.
+PLAN and OPTIONS are as for `vidiot-gt--fetch-options'; OLD-ROWS is
+the table as it is now.  ROWS is the new table, SURVIVORS the rows
+the filters select, FRESH the rows added for new videos."
+  (let* ((offset (plist-get plan :offset))
+         (newest (plist-get plan :newest))
+         (keep-p (plist-get options :keep-p))
+         (not-new-p (plist-get options :not-new-p))
+         (total (car fetched))
+         (all-videos (cdr fetched))
+         ;; Absolute position of the first fetched video: pagination
+         ;; may have stopped early, in which case what we hold is
+         ;; the tail of the playlist, not the whole of it.
+         (base (max 0 (- total (length all-videos))))
+         ;; Pair each video with its absolute index BEFORE
+         ;; filtering, so positional indices remain meaningful
+         ;; when a filter drops middle rows.
+         (indexed (seq-map-indexed
+                   (lambda (v i) (cons (+ base i) v))
+                   all-videos))
+         ;; On a refresh, videos already in the table keep their
+         ;; row; only the new ones are added.
+         (fresh-rows (mapcar (lambda (pair)
+                               (vidiot-gt--video-to-row (car pair) (cdr pair)))
+                             (seq-filter (lambda (pair)
+                                           (and (not (funcall not-new-p (cdr pair)))
+                                                (funcall keep-p (cdr pair))))
+                                         indexed)))
+         (kept-rows (when (plist-get plan :incremental)
+                      (seq-filter (lambda (row)
+                                    (vidiot-gt--row-keep-p
+                                     row
+                                     (plist-get plan :min-length)
+                                     (plist-get plan :since)
+                                     (plist-get plan :match)))
+                                  old-rows)))
+         (candidates (seq-filter
+                      (lambda (row)
+                        (>= (vidiot-gt--row-index-value row) offset))
+                      (vidiot-gt--sort-rows (append kept-rows fresh-rows))))
+         ;; Rows run oldest-first, so the N newest are the tail.
+         (survivors (if newest
+                        (last candidates newest)
+                      candidates)))
+    (list (if old-rows
+              (vidiot-gt--merge-rows old-rows survivors)
+            survivors)
+          survivors
+          fresh-rows)))
+
+(defun vidiot-gt--aligned-table (rows)
+  "Return ROWS as the text of an org table aligned by `org-table-align'."
+  (with-temp-buffer
+    (delay-mode-hooks (org-mode))
+    (insert (vidiot-gt--generate-table-string rows) "\n")
+    (goto-char (point-min))
+    (when (org-at-table-p)
+      (org-table-align))
+    (buffer-string)))
+
+(defun vidiot-gt--write-update (plan bounds rows)
+  "Write ROWS as the table of the directive on this line, for PLAN.
+BOUNDS is where the table is now, nil when it has none.  The text is
+replaced by difference, so point and markers stay on the text they
+were on, and the directive records PLAN's scrape time.  The whole
+write is one undo step."
+  (let ((table (vidiot-gt--aligned-table rows)))
+    (with-undo-amalgamate
+      (if bounds
+          (let ((source (generate-new-buffer " *vidiot-gt-table*" t)))
+            (unwind-protect
+                (progn
+                  (with-current-buffer source (insert table))
+                  ;; A function as the source works with both the
+                  ;; Emacs 30 and the Emacs 31 signature.
+                  (replace-region-contents (car bounds) (cdr bounds)
+                                           (lambda () source) 1.0))
+              (kill-buffer source)))
+        (save-excursion
+          (end-of-line)
+          (if (eobp)
+              (insert "\n")
+            (forward-line 1))
+          (insert table)))
+      ;; Record the scrape only now that the table is written.
+      (save-excursion
+        (beginning-of-line)
+        (when (looking-at (vidiot-gt--directive-regexp))
+          (replace-match (vidiot-gt--directive-with-scraped
+                          (string-trim (match-string 1))
+                          (plist-get plan :scrape-time))
+                         t t nil 1))))))
+
+(defun vidiot-gt--update-at-point (&optional full)
+  "Update YouTube playlist table at current directive line.
+Return t on success; return nil when point is not on a directive.
+Signal `user-error' when the directive is malformed.
+
+When the directive carries a `:scraped' time and FULL is nil, only
+what is newer than that time is fetched: existing rows are kept, new
+videos are added, and the filters apply to the combined table.
+Otherwise (no scrape time yet, or FULL) the whole playlist is fetched
+and rows it no longer has are dropped unless annotated.  After a
+successful update the directive records the time it was scraped.
+
+This fetches synchronously; see `vidiot-gt--start-update' for the
+background version."
+  (save-excursion
+    (beginning-of-line)
+    (let ((plan (vidiot-gt--directive-plan full)))
+      (when plan
+        (let* ((playlist-id
+                (or (plist-get plan :playlist-id)
+                    (progn
+                      (message "Fetching channel info for %s..." (plist-get plan :handle))
+                      (vidiot-gt--channel-tab-playlist-id
+                       (vidiot-gt--fetch-uploads-playlist-id (plist-get plan :handle))
+                       (plist-get plan :url)))))
+               (_ (vidiot-gt--announce-fetch plan playlist-id))
+               (table (vidiot-gt--table-at-directive))
+               (options (vidiot-gt--fetch-options
+                         plan playlist-id
+                         (mapcar (lambda (row) (cdr (assoc 'video-id row)))
+                                 (cdr table))))
                (fetched (vidiot-gt--fetch-all-videos
-                         playlist-id keep-p newest
-                         (vidiot-gt--any-stop-function
-                          (vidiot-gt--stop-page-function playlist-id since)
-                          (when incremental
-                            (vidiot-gt--scrape-stop-function playlist-id scraped)))
-                         skip-p))
-               (total (car fetched))
-               (all-videos (cdr fetched))
-               ;; Absolute position of the first fetched video: pagination
-               ;; may have stopped early, in which case what we hold is
-               ;; the tail of the playlist, not the whole of it.
-               (base (max 0 (- total (length all-videos))))
-               ;; Pair each video with its absolute index BEFORE
-               ;; filtering, so positional indices remain meaningful
-               ;; when a filter drops middle rows.
-               (indexed (seq-map-indexed
-                         (lambda (v i) (cons (+ base i) v))
-                         all-videos))
-               ;; On a refresh, videos already in the table keep their
-               ;; row; only the new ones are added.
-               (fresh (seq-remove (lambda (pair) (funcall not-new-p (cdr pair)))
-                                  indexed))
-               (fresh-rows (mapcar (lambda (pair)
-                                     (vidiot-gt--video-to-row (car pair) (cdr pair)))
-                                   (seq-filter (lambda (pair)
-                                                 (funcall keep-p (cdr pair)))
-                                               fresh)))
-               (kept-rows (when incremental
-                            (seq-filter (lambda (row)
-                                          (vidiot-gt--row-keep-p
-                                           row min-length since match))
-                                        old-rows)))
-               (candidates (seq-filter
-                            (lambda (row)
-                              (>= (vidiot-gt--row-index-value row) offset))
-                            (vidiot-gt--sort-rows (append kept-rows fresh-rows))))
-               ;; Rows run oldest-first, so the N newest are the tail.
-               (survivors (if newest
-                              (last candidates newest)
-                            candidates))
-               (final-rows (if old-rows
-                               (vidiot-gt--merge-rows old-rows survivors)
-                             survivors))
-               (table-start (if table-bounds
-                                (car table-bounds)
-                              (save-excursion (forward-line 1) (point)))))
-          (when table-bounds
-            (delete-region (car table-bounds) (cdr table-bounds)))
-          (goto-char table-start)
-          (insert (vidiot-gt--generate-table-string final-rows) "\n")
-          ;; Let org size the columns to the content just written.
-          (save-excursion
-            (goto-char table-start)
-            (when (org-at-table-p)
-              (org-table-align)))
-          ;; Record the scrape only now that the table is written.
-          (goto-char directive-start)
-          (when (looking-at (concat "^[[:space:]]*"
-                                    (regexp-quote vidiot-gt-directive)
-                                    ":[[:space:]]+\\(.+\\)$"))
-            (replace-match (vidiot-gt--directive-with-scraped
-                            (string-trim (match-string 1)) scrape-time)
-                           t t nil 1))
+                         playlist-id
+                         (plist-get options :keep-p)
+                         (plist-get options :limit)
+                         (plist-get options :stop-p)
+                         (plist-get options :skip-p)))
+               (result (vidiot-gt--final-rows plan options (cdr table) fetched)))
+          (vidiot-gt--write-update plan (car table) (car result))
           (message "Updated playlist with %d videos (%d new)"
-                   (length survivors) (length fresh-rows))
+                   (length (nth 1 result)) (length (nth 2 result)))
           t)))))
+
+;;; Background updates
+;;
+;; Each update running in the background is an overlay on its
+;; directive line.  The overlay holds the update's state -- `queued',
+;; `running', `done' or `failed' -- with its plan, its batch (the
+;; `vidiot-gt-update-all' run it belongs to, if any) and its open
+;; request, and shows that the list is updating.  The fetch passes its
+;; own state from callback to callback.
+
+(defun vidiot-gt--async-p ()
+  "Return non-nil when the update commands should fetch in the background.
+Batch Emacs always fetches synchronously, so scripts finish their work."
+  (and vidiot-gt-async (not noninteractive)))
+
+(defun vidiot-gt--jobs (&optional buffer)
+  "Return the background update overlays of BUFFER (default: current)."
+  (with-current-buffer (or buffer (current-buffer))
+    (seq-filter (lambda (ov) (overlay-get ov 'vidiot-gt-job))
+                (overlays-in (point-min) (point-max)))))
+
+(defun vidiot-gt--job-active-p (ov)
+  "Return non-nil when job OV is queued or running."
+  (memq (overlay-get ov 'vidiot-gt-state) '(queued running)))
+
+(defun vidiot-gt--job-live-p (ov)
+  "Return non-nil when job OV has not been cancelled or lost its buffer."
+  (and (overlay-buffer ov) (vidiot-gt--job-active-p ov)))
+
+(defun vidiot-gt--start-update (full &optional batch)
+  "Create the background update of the directive on this line, and return it.
+FULL is as for `vidiot-gt--update-at-point'.  With BATCH the update is
+queued to run as part of that batch; otherwise it starts at once.
+Signal `user-error' when the directive is malformed or already updating."
+  (let ((plan (vidiot-gt--directive-plan full)))
+    (unless plan
+      (user-error "Point is not on a %s directive" vidiot-gt-directive))
+    (when (seq-some #'vidiot-gt--job-active-p
+                    (seq-filter (lambda (ov) (overlay-get ov 'vidiot-gt-job))
+                                (overlays-in (line-beginning-position)
+                                             (line-end-position))))
+      (user-error "vidiot-gt: %s is already updating" (vidiot-gt--plan-label plan)))
+    (vidiot-gt--require-api-key)
+    ;; Front-advance: text typed at the start of the line goes before
+    ;; the overlay, which stays on the directive.
+    (let ((ov (make-overlay (line-beginning-position) (line-end-position) nil t nil)))
+      (overlay-put ov 'vidiot-gt-job t)
+      (overlay-put ov 'vidiot-gt-plan plan)
+      (overlay-put ov 'vidiot-gt-batch batch)
+      (overlay-put ov 'vidiot-gt-state 'queued)
+      (overlay-put ov 'after-string
+                   (propertize "  [vidiot-gt: updating...]" 'face 'shadow))
+      (unless batch
+        (vidiot-gt--run-job ov))
+      ov)))
+
+(defun vidiot-gt--job-request (ov url callback)
+  "Request URL for job OV, and call CALLBACK with the response.
+Nothing happens once OV is cancelled.  A failed request, or an error
+in CALLBACK, ends the job as failed."
+  (when (vidiot-gt--job-live-p ov)
+    (overlay-put
+     ov 'vidiot-gt-request
+     (vidiot-gt--fetch-json-async
+      url
+      (lambda (response)
+        (when (vidiot-gt--job-live-p ov)
+          (condition-case err
+              (funcall callback response)
+            (error (vidiot-gt--job-finish ov (error-message-string err))))))
+      (lambda (message)
+        (when (vidiot-gt--job-live-p ov)
+          (vidiot-gt--job-finish ov message)))))))
+
+(defun vidiot-gt--run-job (ov)
+  "Start the queued background update OV."
+  (when (eq (overlay-get ov 'vidiot-gt-state) 'queued)
+    (overlay-put ov 'vidiot-gt-state 'running)
+    (let* ((plan (overlay-get ov 'vidiot-gt-plan))
+           (request (lambda (url callback)
+                      (vidiot-gt--job-request ov url callback)))
+           (fetch
+            (lambda (playlist-id)
+              (vidiot-gt--announce-fetch plan playlist-id)
+              (let ((options
+                     (vidiot-gt--fetch-options
+                      plan playlist-id
+                      (with-current-buffer (overlay-buffer ov)
+                        (save-excursion
+                          (goto-char (overlay-start ov))
+                          (beginning-of-line)
+                          (mapcar (lambda (row) (cdr (assoc 'video-id row)))
+                                  (cdr (vidiot-gt--table-at-directive))))))))
+                (vidiot-gt--fetch-all-videos-async
+                 playlist-id request
+                 (lambda (fetched) (vidiot-gt--job-write ov options fetched))
+                 (plist-get options :keep-p)
+                 (plist-get options :limit)
+                 (plist-get options :stop-p)
+                 (plist-get options :skip-p))))))
+      (condition-case err
+          (if (plist-get plan :playlist-id)
+              (funcall fetch (plist-get plan :playlist-id))
+            (funcall request
+                     (vidiot-gt--uploads-url (plist-get plan :handle))
+                     (lambda (response)
+                       (funcall fetch
+                                (vidiot-gt--channel-tab-playlist-id
+                                 (vidiot-gt--uploads-from-response
+                                  response (plist-get plan :handle))
+                                 (plist-get plan :url))))))
+        (error (vidiot-gt--job-finish ov (error-message-string err)))))))
+
+(defun vidiot-gt--job-write (ov options fetched)
+  "Write the FETCHED videos of job OV, fetched with OPTIONS, and finish it.
+The table is written only when OV's directive still reads as it did
+when the update started; it is read again now, so notes typed during
+the update are kept."
+  (with-current-buffer (overlay-buffer ov)
+    (save-excursion
+      (goto-char (overlay-start ov))
+      (beginning-of-line)
+      (let ((plan (overlay-get ov 'vidiot-gt-plan)))
+        (if (and (looking-at (vidiot-gt--directive-regexp))
+                 (equal (string-trim (match-string 1)) (plist-get plan :body)))
+            (let* ((table (vidiot-gt--table-at-directive))
+                   (result (vidiot-gt--final-rows plan options (cdr table) fetched)))
+              (vidiot-gt--write-update plan (car table) (car result))
+              (vidiot-gt--job-finish ov nil
+                                     (format "%d videos, %d new"
+                                             (length (nth 1 result))
+                                             (length (nth 2 result)))))
+          (vidiot-gt--job-finish
+           ov "the directive changed during the update, so it was not written"))))))
+
+(defun vidiot-gt--job-finish (ov error &optional detail)
+  "End job OV, a success when ERROR is nil and otherwise failed with ERROR.
+DETAIL describes a success.  A job of a batch stays, marked, until
+the whole batch is done; see `vidiot-gt--batch-advance'."
+  (let ((batch (overlay-get ov 'vidiot-gt-batch))
+        (buffer (overlay-buffer ov))
+        (label (vidiot-gt--plan-label (overlay-get ov 'vidiot-gt-plan))))
+    (if (null batch)
+        (progn
+          (delete-overlay ov)
+          (if error
+              (message "vidiot-gt: %s failed: %s" label error)
+            (message "vidiot-gt: updated %s (%s)" label detail)))
+      (overlay-put ov 'vidiot-gt-state (if error 'failed 'done))
+      (overlay-put ov 'vidiot-gt-error error)
+      (overlay-put ov 'after-string nil)
+      (vidiot-gt--batch-advance buffer batch))))
+
+(defun vidiot-gt--batch-advance (buffer batch)
+  "Run the queued jobs of BATCH in BUFFER, up to `vidiot-gt-max-parallel'.
+When none is left to run, report the batch and remove its overlays."
+  (let* ((jobs (seq-filter (lambda (ov) (eq (overlay-get ov 'vidiot-gt-batch) batch))
+                           (vidiot-gt--jobs buffer)))
+         (state-p (lambda (state) (lambda (ov) (eq (overlay-get ov 'vidiot-gt-state) state))))
+         (running (seq-count (funcall state-p 'running) jobs))
+         (queued (seq-filter (funcall state-p 'queued) jobs))
+         (failed (seq-filter (funcall state-p 'failed) jobs)))
+    (if (or queued (> running 0))
+        (progn
+          (message "vidiot-gt: %d of %d lists done"
+                   (- (length jobs) running (length queued)) (length jobs))
+          (mapc #'vidiot-gt--run-job
+                (seq-take queued (max 0 (- vidiot-gt-max-parallel running)))))
+      (mapc #'delete-overlay jobs)
+      (message "vidiot-gt: updated %d of %d lists%s"
+               (- (length jobs) (length failed))
+               (length jobs)
+               (if failed
+                   (concat "; failed: "
+                           (mapconcat (lambda (ov)
+                                        (format "%s: %s"
+                                                (vidiot-gt--plan-label
+                                                 (overlay-get ov 'vidiot-gt-plan))
+                                                (overlay-get ov 'vidiot-gt-error)))
+                                      failed "; "))
+                 "")))))
+
+;;;###autoload
+(defun vidiot-gt-cancel ()
+  "Cancel every background update in the current buffer.
+Their open requests are abandoned and nothing more is written; tables
+already written stay as they are."
+  (interactive)
+  (let ((jobs (seq-filter #'vidiot-gt--job-active-p (vidiot-gt--jobs))))
+    (mapc (lambda (ov)
+            (let ((request (overlay-get ov 'vidiot-gt-request)))
+              (when (buffer-live-p request)
+                (when (get-buffer-process request)
+                  (delete-process (get-buffer-process request)))
+                (kill-buffer request))))
+          jobs)
+    (mapc #'delete-overlay (vidiot-gt--jobs))
+    (message "vidiot-gt: cancelled %d update%s"
+             (length jobs) (if (= (length jobs) 1) "" "s"))))
+
+(defun vidiot-gt--update-directive (full)
+  "Update the directive on this line, in the background when enabled.
+FULL is as for `vidiot-gt--update-at-point'."
+  (if (vidiot-gt--async-p)
+      (vidiot-gt--start-update full)
+    (unless (vidiot-gt--update-at-point full)
+      (user-error "Failed to update playlist at point"))))
 
 ;;;###autoload
 (defun vidiot-gt-update-at-point (&optional full)
@@ -1049,7 +1482,9 @@ Any other position, or a table whose immediate predecessor line is
 not a directive, signals a `user-error'.
 
 Only what is newer than the directive's last scrape is fetched; with
-a prefix argument FULL, the whole playlist is scraped again."
+a prefix argument FULL, the whole playlist is scraped again.  When
+`vidiot-gt-async' is non-nil the fetch runs in the background and the
+table is written when it is done; `vidiot-gt-cancel' stops it."
   (interactive "P")
   (let ((pattern (concat "^[[:space:]]*"
                          (regexp-quote vidiot-gt-directive)
@@ -1058,8 +1493,7 @@ a prefix argument FULL, the whole playlist is scraped again."
       (beginning-of-line)
       (cond
        ((looking-at pattern)
-        (unless (vidiot-gt--update-at-point full)
-          (user-error "Failed to update playlist at point")))
+        (vidiot-gt--update-directive full))
        ((org-at-table-p)
         (goto-char (org-table-begin))
         (forward-line -1)
@@ -1067,8 +1501,7 @@ a prefix argument FULL, the whole playlist is scraped again."
         (unless (looking-at pattern)
           (user-error "Table is not immediately preceded by a %s directive"
                       vidiot-gt-directive))
-        (unless (vidiot-gt--update-at-point full)
-          (user-error "Failed to update playlist at point")))
+        (vidiot-gt--update-directive full))
        (t
         (user-error "Point is neither on a %s directive nor in its table"
                     vidiot-gt-directive))))))
@@ -1099,21 +1532,34 @@ To enable:
   "Update all YouTube playlist tables in the current buffer.
 Scans for directives matching `vidiot-gt-directive' and updates their
 tables, each since its last scrape; with a prefix argument FULL, every
-playlist is scraped again in full."
+playlist is scraped again in full.  In the background (see
+`vidiot-gt-async'), at most `vidiot-gt-max-parallel' lists update at
+once, and one message reports them all at the end."
   (interactive "P")
-  (save-excursion
-    (goto-char (point-min))
-    (let ((count 0)
-          (pattern (concat "^[[:space:]]*"
-                           (regexp-quote vidiot-gt-directive)
-                           ":")))
-      (while (re-search-forward pattern nil t)
-        (beginning-of-line)
-        (when (vidiot-gt--update-at-point full)
-          (setq count (1+ count)))
-        ;; Move past this directive to avoid re-processing
-        (forward-line 1))
-      (message "Updated %d playlist%s" count (if (= count 1) "" "s")))))
+  (let ((pattern (concat "^[[:space:]]*"
+                         (regexp-quote vidiot-gt-directive)
+                         ":")))
+    (if (vidiot-gt--async-p)
+        (let ((batch (make-symbol "vidiot-gt-batch")))
+          (save-excursion
+            (goto-char (point-min))
+            (while (re-search-forward pattern nil t)
+              (beginning-of-line)
+              (condition-case err
+                  (vidiot-gt--start-update full batch)
+                (user-error (message "%s" (error-message-string err))))
+              (forward-line 1)))
+          (vidiot-gt--batch-advance (current-buffer) batch))
+      (save-excursion
+        (goto-char (point-min))
+        (let ((count 0))
+          (while (re-search-forward pattern nil t)
+            (beginning-of-line)
+            (when (vidiot-gt--update-at-point full)
+              (setq count (1+ count)))
+            ;; Move past this directive to avoid re-processing
+            (forward-line 1))
+          (message "Updated %d playlist%s" count (if (= count 1) "" "s")))))))
 
 ;;; Subtitle (WebVTT) Functions
 

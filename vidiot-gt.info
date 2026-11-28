@@ -86,6 +86,7 @@ Configuration
 * API Key::
 * Max Results Per Request::
 * Directive Prefix::
+* Background Updates::
 * Scrape Margin::
 * Authinfo Lookup Coordinates::
 
@@ -377,6 +378,29 @@ Two interactive commands are available:
      playlist's update.  Useful in buffers with many playlists where a
      full-buffer update would be slow or burn extra API quota.
 
+   *In the background*
+
+   Both commands fetch in the background: they return at once, Emacs
+stays usable, and each table is written when its fetch is done.  The
+directive line shows ‘[vidiot-gt: updating...]’ meanwhile.
+
+   • You can keep editing, in the same buffer too.  The table is read
+     again just before it is written, so notes you type in it meanwhile
+     are kept, and point stays on the text it was on.
+   • If you edit or delete the directive line during the update, the
+     table is not written.  Closing the buffer drops the update.
+   • Each table is written as a single undo step.
+   • ‘vidiot-gt-update-all’ updates at most ‘vidiot-gt-max-parallel’ (4)
+     lists at once, shows how many are done, and ends with one message,
+     such as ‘vidiot-gt: updated 4 of 5 lists; failed: @x: ...’.  A list
+     that fails is left as it was; the others are written.
+   • Updating a list that is already updating is refused.
+   • ‘M-x vidiot-gt-cancel’ cancels every update running or queued in
+     the buffer.
+
+   Set ‘vidiot-gt-async’ to nil to make the commands wait for the fetch
+instead.  In batch Emacs they always wait.
+
    To make ‘C-c C-c’ on a ‘#+VIDIOT-GT_LIST:’ line update that
 directive, add ‘vidiot-gt-ctrl-c-ctrl-c’ to ‘org-ctrl-c-ctrl-c-hook’:
 
@@ -539,6 +563,7 @@ Configuration
 * API Key::
 * Max Results Per Request::
 * Directive Prefix::
+* Background Updates::
 * Scrape Margin::
 * Authinfo Lookup Coordinates::
 
@@ -559,7 +584,7 @@ Max Results Per Request
      (setq vidiot-gt-max-results 50)  ; Default: 50
 
 
-File: vidiot-gt.info,  Node: Directive Prefix,  Next: Scrape Margin,  Prev: Max Results Per Request,  Up: Configuration
+File: vidiot-gt.info,  Node: Directive Prefix,  Next: Background Updates,  Prev: Max Results Per Request,  Up: Configuration
 
 Directive Prefix
 ================
@@ -571,7 +596,16 @@ directives in your files must be renamed to match.
      (setq vidiot-gt-directive "#+VIDIOT-GT_LIST")  ; Default
 
 
-File: vidiot-gt.info,  Node: Scrape Margin,  Next: Authinfo Lookup Coordinates,  Prev: Directive Prefix,  Up: Configuration
+File: vidiot-gt.info,  Node: Background Updates,  Next: Scrape Margin,  Prev: Directive Prefix,  Up: Configuration
+
+Background Updates
+==================
+
+     (setq vidiot-gt-async t)          ; Default: fetch in the background
+     (setq vidiot-gt-max-parallel 4)   ; Default: lists updated at once
+
+
+File: vidiot-gt.info,  Node: Scrape Margin,  Next: Authinfo Lookup Coordinates,  Prev: Background Updates,  Up: Configuration
 
 Scrape Margin
 =============
@@ -702,32 +736,33 @@ option) any later version.  See ‘LICENSE’ for details.
 
 Tag Table:
 Node: Top219
-Node: Features4590
-Node: Installation6355
-Node: 1 Get a YouTube API Key6625
-Node: 2 Install the Package7002
-Node: 3 Configure API Key7288
-Node: Usage7905
-Node: 1 Add Playlist References8214
-Node: 2 Generate/Update Tables15118
-Node: 3 Add Manual Notes16984
-Node: 4 Update Behavior17449
-Node: Table Format20523
-Node: Subtitle Files21331
-Node: Configuration23184
-Node: API Key23434
-Node: Max Results Per Request23589
-Node: Directive Prefix23808
-Node: Scrape Margin24212
-Node: Authinfo Lookup Coordinates24593
-Node: Requirements25011
-Node: API Quota25226
-Node: Troubleshooting25778
-Node: ``YouTube API key not set''26002
-Node: ``YouTube API error ...''26243
-Node: Table not updating26644
-Node: Info manual26958
-Node: License27664
+Node: Features4613
+Node: Installation6378
+Node: 1 Get a YouTube API Key6648
+Node: 2 Install the Package7025
+Node: 3 Configure API Key7311
+Node: Usage7928
+Node: 1 Add Playlist References8237
+Node: 2 Generate/Update Tables15141
+Node: 3 Add Manual Notes18184
+Node: 4 Update Behavior18649
+Node: Table Format21723
+Node: Subtitle Files22531
+Node: Configuration24384
+Node: API Key24657
+Node: Max Results Per Request24812
+Node: Directive Prefix25031
+Node: Background Updates25440
+Node: Scrape Margin25744
+Node: Authinfo Lookup Coordinates26127
+Node: Requirements26545
+Node: API Quota26760
+Node: Troubleshooting27312
+Node: ``YouTube API key not set''27536
+Node: ``YouTube API error ...''27777
+Node: Table not updating28178
+Node: Info manual28492
+Node: License29198
 
 End Tag Table
 
