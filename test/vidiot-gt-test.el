@@ -1455,5 +1455,136 @@ requests it served in its `vidiot-gt-test--pages-served' property."
                    (vidiot-gt--vtt-dedup vidiot-gt-test--rolling-vtt)))
     (should (equal (vidiot-gt-dedup-vtt-lines (point-min) (point-max)) 0))))
 
+;;; Fixture: a real org file's playlist section
+
+(defconst vidiot-gt-test--fixture
+  (expand-file-name "fixtures/youtube-watching.org"
+                    (file-name-directory (or load-file-name buffer-file-name)))
+  "Playlist section of a real org file, with several lists and a note.")
+
+(defun vidiot-gt-test--fixture-lists ()
+  "Return (ARGS . ROWS) for each list directive in the fixture, in order.
+ARGS is the directive's text after the keyword; ROWS its parsed table."
+  (with-temp-buffer
+    (insert-file-contents vidiot-gt-test--fixture)
+    (org-mode)
+    (let (acc)
+      (while (re-search-forward "^#\\+VIDIOT-GT_LIST: \\(.+\\)$" nil t)
+        (let ((args (match-string-no-properties 1))
+              (bounds (save-excursion
+                        (forward-line 1)
+                        (vidiot-gt--find-table-after-point))))
+          (push (cons args (when bounds
+                             (vidiot-gt--parse-table (car bounds) (cdr bounds))))
+                acc)))
+      (nreverse acc))))
+
+(ert-deftest vidiot-gt-test/fixture-directives-parse ()
+  "Every list directive in the fixture parses, and names the playlist it should."
+  (let ((lists (vidiot-gt-test--fixture-lists)))
+    (should (equal (mapcar (lambda (l)
+                             (let ((url (car (vidiot-gt--parse-directive-args (car l)))))
+                               (list (vidiot-gt--extract-channel-handle url)
+                                     (vidiot-gt--channel-tab-playlist-id "UUx" url))))
+                           lists)
+                   '(("@NFL" "UULFx")
+                     ("@CBCNews" "UULFx")
+                     ("@sachactube" "UUx")
+                     ("@sachactube" "UULVx")
+                     ("@sachactube" "UULFx"))))
+    (should (equal (mapcar (lambda (l)
+                             (let ((params (cadr (vidiot-gt--parse-directive-args (car l)))))
+                               (list (cdr (assq 'newest params))
+                                     (cdr (assq 'match params)))))
+                           lists)
+                   '((15 "Highlights") (10 "About That") (30 nil) (10 nil) (20 nil))))))
+
+(ert-deftest vidiot-gt-test/fixture-tables-parse ()
+  "Every fixture row parses with a video ID, a duration and a date.
+A duration may be N/A: the newest stream had none yet when it was fetched."
+  (let ((lists (vidiot-gt-test--fixture-lists)))
+    (should (equal (mapcar (lambda (l) (length (cdr l))) lists) '(15 11 30 10 20)))
+    (dolist (row (apply #'append (mapcar #'cdr lists)))
+      (let ((id (cdr (assoc 'video-id row))))
+        (should (string-match-p "\\`[A-Za-z0-9_-]\\{11\\}\\'" id))
+        (should (string-suffix-p (format "[%s]]" id) (cdr (assoc 'url row))))
+        (should (string-match-p "\\`\\(N/A\\|[0-9]+\\(:[0-9][0-9]\\)\\{1,2\\}\\)\\'"
+                                (cdr (assoc 'duration row))))
+        (should (string-match-p "\\`[0-9]\\{4\\}-[0-9][0-9]-[0-9][0-9]\\'"
+                                (cdr (assoc 'published row))))))))
+
+(defun vidiot-gt-test--fixture-ids (n)
+  "Return the video IDs of the Nth list in the fixture."
+  (mapcar (lambda (row) (cdr (assoc 'video-id row)))
+          (cdr (nth n (vidiot-gt-test--fixture-lists)))))
+
+(ert-deftest vidiot-gt-test/fixture-video-ids-are-unique ()
+  "No list repeats a video, and the streams and videos tabs share none."
+  (dolist (n '(0 1 2 3 4))
+    (let ((ids (vidiot-gt-test--fixture-ids n)))
+      (should (= (length ids) (length (delete-dups (copy-sequence ids)))))))
+  (should (null (seq-intersection (vidiot-gt-test--fixture-ids 3)
+                                  (vidiot-gt-test--fixture-ids 4)))))
+
+(ert-deftest vidiot-gt-test/fixture-all-uploads-holds-both-tabs ()
+  "The all-uploads list holds the newest streams and videos of the same channel.
+Its 30 rows cover all 10 rows of the streams list and the 5 newest
+of the videos list; the rest are older streams and two shorts."
+  (let ((all (vidiot-gt-test--fixture-ids 2))
+        (streams (vidiot-gt-test--fixture-ids 3))
+        (videos (vidiot-gt-test--fixture-ids 4)))
+    (should (null (seq-difference streams all)))
+    (should (equal (seq-intersection videos all) (last videos 5)))
+    (should (= (length (seq-difference all (append streams videos))) 15))))
+
+(ert-deftest vidiot-gt-test/fixture-tables-round-trip ()
+  "Writing the parsed rows back out and parsing them again changes nothing."
+  (dolist (l (vidiot-gt-test--fixture-lists))
+    (let ((rows (cdr l)))
+      (with-temp-buffer
+        (insert (vidiot-gt--generate-table-string rows) "\n")
+        (should (equal (vidiot-gt--parse-table (point-min) (point-max)) rows))))))
+
+(ert-deftest vidiot-gt-test/fixture-note-survives-merge ()
+  "The fixture's annotated row keeps its notes, refetched or not."
+  (let* ((rows (cdr (nth 1 (vidiot-gt-test--fixture-lists))))
+         (noted (lambda (rs)
+                  (seq-find (lambda (r) (equal (cdr (assoc 'video-id r)) "JYGuQU4FeAw"))
+                            rs)))
+         (blank (lambda (r)
+                  (mapcar (lambda (cell)
+                            (if (memq (car cell) '(note1 note2))
+                                (cons (car cell) "")
+                              (cons (car cell) (cdr cell))))
+                          r))))
+    (should (equal (cdr (assoc 'note1 (funcall noted rows))) "yes, i watch it"))
+    ;; Refetched without notes: the notes come back from the old row.
+    (let ((merged (vidiot-gt--merge-rows rows (mapcar blank rows))))
+      (should (equal (cdr (assoc 'note1 (funcall noted merged))) "yes, i watch it"))
+      (should (equal (cdr (assoc 'note2 (funcall noted merged))) "No")))
+    ;; Gone from the fetch: only the annotated row is kept.
+    (should (equal (mapcar (lambda (r) (cdr (assoc 'video-id r)))
+                           (vidiot-gt--merge-rows rows nil))
+                   '("JYGuQU4FeAw")))))
+
+(ert-deftest vidiot-gt-test/fixture-update-all-fetches-each-list ()
+  "`update-all' on the fixture fetches each list's tab once and skips the summary."
+  (let ((requested nil))
+    (cl-letf (((symbol-function 'vidiot-gt--fetch-uploads-playlist-id)
+               (lambda (handle) (concat "UU" (substring handle 1))))
+              ((symbol-function 'vidiot-gt--fetch-all-videos)
+               (lambda (id &rest _)
+                 (push id requested)
+                 (vidiot-gt-test--fetch-result nil))))
+      (with-temp-buffer
+        (insert-file-contents vidiot-gt-test--fixture)
+        (org-mode)
+        (vidiot-gt-update-all)
+        (should (equal (nreverse requested)
+                       '("UULFNFL" "UULFCBCNews" "UUsachactube"
+                         "UULVsachactube" "UULFsachactube")))
+        (goto-char (point-min))
+        (should (re-search-forward "^#\\+VIDIOT-GT_SUMMARY: :since=-7d$" nil t))))))
+
 (provide 'vidiot-gt-test)
 ;;; vidiot-gt-test.el ends here

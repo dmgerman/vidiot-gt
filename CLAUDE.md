@@ -40,7 +40,9 @@ vidiot-gt/
 ├── melpa/                      # MELPA recipe
 └── test/
     ├── vidiot-gt-test.el      # Offline suite (`make test')
-    └── vidiot-gt-live-test.el # Live API suite (`make test-live')
+    ├── vidiot-gt-live-test.el # Live API suite (`make test-live')
+    └── fixtures/
+        └── youtube-watching.org # Real playlist section used by the offline suite
 ```
 
 ## Core Concepts
@@ -274,6 +276,13 @@ Offline tests stub `vidiot-gt--fetch-all-videos`, whose return shape
 is `(TOTAL . VIDEOS)` — see `vidiot-gt-test--fetch-result`. Tests
 that need to observe pagination stub `vidiot-gt--fetch-json` instead
 via `vidiot-gt-test--paged-stub`, which counts the pages it served.
+
+`test/fixtures/youtube-watching.org` is the playlist section of a
+real org file (five lists, among them one channel as all uploads,
+streams and videos; a note, a summary directive, an `N/A`
+duration), read by the `vidiot-gt-test/fixture-*` tests through
+`vidiot-gt-test--fixture-lists`.  Regenerate it by copying the
+section again; the row counts in `fixture-tables-parse` then change.
 
 ### Interactive testing via emacsclient
 ```bash

@@ -1,0 +1,119 @@
+# Fixture for test/vidiot-gt-test.el: the playlist section of a real
+# org file (2026-11-28), with property drawers and id links removed.
+# Tests read it as is; regenerate by copying the section again.
+
+* Playlists
+
+** Summary
+
+Waits for the summary directive (bead emacs-eb3); until then this line does nothing.
+
+#+VIDIOT-GT_SUMMARY: :since=-7d
+
+** NFL highlights
+
+#+VIDIOT-GT_LIST: https://www.youtube.com/@NFL/videos :match=Highlights :newest=15
+| 18755 |   |   | 15:19 | 2026-11-22 | [[https://www.youtube.com/watch?v=F69kepglAY0][F69kepglAY0]] | Miami Dolphins vs. Buffalo Bills Game Highlights : NFL 2026 Season Week 11                          |
+| 18756 |   |   | 12:46 | 2026-11-22 | [[https://www.youtube.com/watch?v=WwsNx--B79g][WwsNx--B79g]] | Arizona Cardinals vs Kansas City Chiefs Game Highlights : 2026 NFL Season Week 11                   |
+| 18757 |   |   | 16:17 | 2026-11-22 | [[https://www.youtube.com/watch?v=wdlsXc0by8U][wdlsXc0by8U]] | Baltimore Ravens vs. Carolina Panthers Game Highlights : 2026 NFL Season Week 11                    |
+| 18760 |   |   | 12:52 | 2026-11-22 | [[https://www.youtube.com/watch?v=PWphJLZ89e4][PWphJLZ89e4]] | Tampa Bay Buccaneers vs Detroit Lions Game Highlights : 2026 NFL Season Week 11                     |
+| 18761 |   |   | 13:16 | 2026-11-22 | [[https://www.youtube.com/watch?v=TAvO7hOMR70][TAvO7hOMR70]] | New Orleans Saints vs. Chicago Bears Game Highlights : NFL 2026 Season Week 11                      |
+| 18781 |   |   | 11:58 | 2026-11-23 | [[https://www.youtube.com/watch?v=gvZYsXcr_6g][gvZYsXcr_6g]] | New York Jets vs. Los Angeles Chargers Highlights : NFL 2026 Season Week 11                         |
+| 18787 |   |   | 17:17 | 2026-11-23 | [[https://www.youtube.com/watch?v=i13fzifkiE8][i13fzifkiE8]] | Las Vegas Raiders vs Denver Broncos Game Highlights : 2026 NFL Season Week 11                       |
+| 18789 |   |   | 16:31 | 2026-11-23 | [[https://www.youtube.com/watch?v=VFJ5DTTNN9A][VFJ5DTTNN9A]] | Jacksonville Jaguars vs. New York Giants Game Highlights : NFL 2026 Season Week 11                  |
+| 18814 |   |   | 14:33 | 2026-11-23 | [[https://www.youtube.com/watch?v=ceMTl2eqYDA][ceMTl2eqYDA]] | Minnesota Vikings vs San Francisco 49ers Game Highlights : 2026 NFL Season Week 11 Mexico City Game |
+| 18845 |   |   | 15:07 | 2026-11-24 | [[https://www.youtube.com/watch?v=C3ZJX7on7OE][C3ZJX7on7OE]] | Cincinnati Bengals vs Washington Commanders Game Highlights : 2026 NFL Season Week 11               |
+| 18915 |   |   | 12:38 | 2026-11-26 | [[https://www.youtube.com/watch?v=__40m4hxmdA][__40m4hxmdA]] | Green Bay Packers vs Los Angeles Rams Game Highlights : 2026 NFL Season Week 12                     |
+| 18941 |   |   | 18:34 | 2026-11-26 | [[https://www.youtube.com/watch?v=6mDrkExeNSY][6mDrkExeNSY]] | Chicago Bears vs. Detroit Lions Thanksgiving Day Game Highlights : 2026 NFL Season Week 12          |
+| 18976 |   |   | 17:22 | 2026-11-27 | [[https://www.youtube.com/watch?v=jXmdND-z0_8][jXmdND-z0_8]] | Philadelphia Eagles vs. Dallas Cowboys Thanksgiving Day Game Highlights : 2026 NFL Season Week 12   |
+| 18996 |   |   | 13:00 | 2026-11-27 | [[https://www.youtube.com/watch?v=WDYynoHb2Bs][WDYynoHb2Bs]] | Kansas City Chiefs vs Buffalo Bills Thanksgiving Day Game Highlights : 2026 NFL Season Week 12      |
+| 19019 |   |   | 11:40 | 2026-11-27 | [[https://www.youtube.com/watch?v=MafaSaRZiBg][MafaSaRZiBg]] | Denver Broncos vs. Pittsburgh Steelers Game Highlights : NFL 2026 Season Week 12                    |
+
+** CBC About That
+
+#+VIDIOT-GT_LIST: https://www.youtube.com/@CBCNews/videos  :match="About That"  :newest=10
+| 19554 |                 |    | 10:50 | 2026-11-05 | [[https://www.youtube.com/watch?v=0ZwJkDEJ3Wo][0ZwJkDEJ3Wo]] | Midterms ‘bluenami’: The exact moment Trump lost control of Congress : About That    |
+| 19557 | yes, i watch it | No |  3:32 | 2026-08-25 | [[https://www.youtube.com/watch?v=JYGuQU4FeAw][JYGuQU4FeAw]] | The U.S. threatens Iran with ‘economic D-Day’ : About That                           |
+| 19607 |                 |    | 11:35 | 2026-11-07 | [[https://www.youtube.com/watch?v=t64YdC_B7vY][t64YdC_B7vY]] | Will Canada’s $36B gamble fix its productivity problem? : About That                 |
+| 19642 |                 |    |  2:59 | 2026-11-09 | [[https://www.youtube.com/watch?v=vL-1Zc8QdS8][vL-1Zc8QdS8]] | The falling star of Nvidia CEO Jensen Huang : About That                             |
+| 19740 |                 |    | 12:58 | 2026-11-13 | [[https://www.youtube.com/watch?v=3fxWjzVonZ0][3fxWjzVonZ0]] | How China keeps getting its hands on Nvidia's AI chips : About That                  |
+| 19777 |                 |    |  2:50 | 2026-11-16 | [[https://www.youtube.com/watch?v=GbMsPySRZw8][GbMsPySRZw8]] | The battle for Trump's 'Trash Island' golf course : About That                       |
+| 19824 |                 |    |  9:23 | 2026-11-18 | [[https://www.youtube.com/watch?v=vDYM6MRaPYo][vDYM6MRaPYo]] | Who will win the battle over Trump’s ‘Trash Island’? : About That                    |
+| 19854 |                 |    |  2:59 | 2026-11-19 | [[https://www.youtube.com/watch?v=ObOO5q8Cj6Y][ObOO5q8Cj6Y]] | What do Putin, Xi and Trump really want? : About That                                |
+| 19924 |                 |    | 12:44 | 2026-11-24 | [[https://www.youtube.com/watch?v=PN-G1V1GSeg][PN-G1V1GSeg]] | Why Nvidia couldn't afford to lose Jensen Huang : About That                         |
+| 19946 |                 |    |  2:59 | 2026-11-24 | [[https://www.youtube.com/watch?v=iX1bxE0Mel4][iX1bxE0Mel4]] | Why the U.S. Army is about to blow up 5 tons of lead explosives in Iowa : About That |
+| 19993 |                 |    |  2:59 | 2026-11-26 | [[https://www.youtube.com/watch?v=A9QVsw6RcJs][A9QVsw6RcJs]] | Quebec vs. the Crown: Who wins? : About That                                         |
+
+** Sacha Chua all
+
+Every upload (videos and streams); compare with the two lists below.
+
+#+VIDIOT-GT_LIST: https://www.youtube.com/@sachactube :newest=30
+| 185 |   |   |   54:41 | 2026-10-27 | [[https://www.youtube.com/watch?v=c6_4BIrYvWg][c6_4BIrYvWg]] | Yay Emacs 45: Working on Emacs News                                                             |
+| 186 |   |   |    4:48 | 2026-10-27 | [[https://www.youtube.com/watch?v=gaOvp23ZdOg][gaOvp23ZdOg]] | 2026-10-21 Des virelangues                                                                      |
+| 187 |   |   |    3:27 | 2026-10-27 | [[https://www.youtube.com/watch?v=Alivy5jvqLU][Alivy5jvqLU]] | 2026-10-27 Des virelangues                                                                      |
+| 188 |   |   | 2:05:58 | 2026-10-29 | [[https://www.youtube.com/watch?v=5n-ZvHfWBFk][5n-ZvHfWBFk]] | Yay Emacs 46: Tinkering with my speech+typing workflows                                         |
+| 189 |   |   | 1:56:24 | 2026-11-02 | [[https://www.youtube.com/watch?v=cZ_ZjzKujQg][cZ_ZjzKujQg]] | Yay Emacs 47: Editing the VTT for my chat with Linkarzu                                         |
+| 190 |   |   |   16:35 | 2026-11-02 | [[https://www.youtube.com/watch?v=Xs__vA-V7bA][Xs__vA-V7bA]] | Yay Emacs 48.2: Working on Emacs News                                                           |
+| 191 |   |   |   25:08 | 2026-11-03 | [[https://www.youtube.com/watch?v=Ll6M828DgMc][Ll6M828DgMc]] | Yay Emacs 48.2: Working on Emacs News                                                           |
+| 192 |   |   |   47:41 | 2026-11-03 | [[https://www.youtube.com/watch?v=aCm2aks6TF0][aCm2aks6TF0]] | Yay Emacs 48.3: Working on Emacs News                                                           |
+| 193 |   |   | 1:26:48 | 2026-11-03 | [[https://www.youtube.com/watch?v=_OUZpudzGzo][_OUZpudzGzo]] | Yay Emacs 49: Back to editing the VTT for my conversation with Linkarzu                         |
+| 194 |   |   |   28:16 | 2026-11-03 | [[https://www.youtube.com/watch?v=3P6pmdVgJPU][3P6pmdVgJPU]] | Yay Emacs 49: Back to editing the VTT for my conversation with Linkarzu                         |
+| 195 |   |   |    4:05 | 2026-11-03 | [[https://www.youtube.com/watch?v=TJzxr2Mu-m4][TJzxr2Mu-m4]] | 2026-11-03 Des virelangues                                                                      |
+| 196 |   |   | 2:07:41 | 2026-11-05 | [[https://www.youtube.com/watch?v=c1_ZQi-ptOU][c1_ZQi-ptOU]] | Yay Emacs 51: Dusting off my EmacsConf code                                                     |
+| 197 |   |   |   14:45 | 2026-11-06 | [[https://www.youtube.com/watch?v=iMZkCe0s3GY][iMZkCe0s3GY]] | Yay Emacs 52: Drafting my responses for the community panel                                     |
+| 198 |   |   | 1:06:40 | 2026-11-10 | [[https://www.youtube.com/watch?v=oFcOwzY9Ql4][oFcOwzY9Ql4]] | Yay Emacs 54: Working on Emacs News                                                             |
+| 199 |   |   |    5:04 | 2026-11-13 | [[https://www.youtube.com/watch?v=Tc8YOZIzglY][Tc8YOZIzglY]] | 2026-11-11 Des virelangues                                                                      |
+| 200 |   |   |   18:51 | 2026-11-14 | [[https://www.youtube.com/watch?v=wCIKaYUlwW4][wCIKaYUlwW4]] | Yay Emacs 55: Speech mode switching                                                             |
+| 201 |   |   | 1:40:29 | 2026-11-15 | [[https://www.youtube.com/watch?v=bfjP5R44I6g][bfjP5R44I6g]] | Yay Emacs 56: Switched to VAD + ASR python script                                               |
+| 202 |   |   | 1:00:59 | 2026-11-17 | [[https://www.youtube.com/watch?v=1YFh5I3OqEA][1YFh5I3OqEA]] | Yay Emacs 57: Working on Emacs News                                                             |
+| 203 |   |   |   22:34 | 2026-11-17 | [[https://www.youtube.com/watch?v=CWHbDpPAdRg][CWHbDpPAdRg]] | Yay Emacs 58: Org by voice: change task status, reschedule                                      |
+| 204 |   |   | 1:03:50 | 2026-11-19 | [[https://www.youtube.com/watch?v=oXNSZPVLoAM][oXNSZPVLoAM]] | Yay Emacs 59: Updating subed, maybe working on open captions for subed-record and compile-media |
+| 205 |   |   | 1:25:01 | 2026-11-22 | [[https://www.youtube.com/watch?v=haxIef37j0c][haxIef37j0c]] | Yay Emacs 60: speech recognition: let's add a voice cursor!                                     |
+| 206 |   |   | 2:18:47 | 2026-11-23 | [[https://www.youtube.com/watch?v=6q_QGQauU5M][6q_QGQauU5M]] | Yay Emacs 61: editing videos and subtitles                                                      |
+| 207 |   |   | 1:29:40 | 2026-11-24 | [[https://www.youtube.com/watch?v=wbQ3mJQ9OJE][wbQ3mJQ9OJE]] | Yay Emacs 62: Working on Emacs News                                                             |
+| 208 |   |   |    0:48 | 2026-11-25 | [[https://www.youtube.com/watch?v=NtkLPekFoOY][NtkLPekFoOY]] | "Project task ..." is one of Michael's voice commands for Emacs                                 |
+| 209 |   |   |    2:36 | 2026-11-25 | [[https://www.youtube.com/watch?v=Q8KFYd-0-KQ][Q8KFYd-0-KQ]] | Playing around with multilingual speech recognition in Emacs - from Linux Saloon 228            |
+| 210 |   |   |   19:57 | 2026-11-25 | [[https://www.youtube.com/watch?v=-J2YP51vIKI][-J2YP51vIKI]] | Yay Emacs 63: Ethermacs, words per minute, typing + voice                                       |
+| 211 |   |   |   52:20 | 2026-11-27 | [[https://www.youtube.com/watch?v=VeCFlU7tF1E][VeCFlU7tF1E]] | Michael's Emacs speech recognition demo and discussion at Linux Saloon 228                      |
+| 212 |   |   | 2:06:16 | 2026-11-24 | [[https://www.youtube.com/watch?v=V9hwH4amYhQ][V9hwH4amYhQ]] | Emacs by Voice meetup                                                                           |
+| 213 |   |   | 1:11:39 | 2026-11-24 | [[https://www.youtube.com/watch?v=jCfKwzGdCCk][jCfKwzGdCCk]] | Yay Emacs 64: Making notes from the Emacs by Voice meetup                                       |
+| 214 |   |   |     N/A | 2026-11-27 | [[https://www.youtube.com/watch?v=BEfnIEXZKsw][BEfnIEXZKsw]] | Yay Emacs 64: Making notes from the Emacs by Voice meetup                                       |
+
+** Sacha Chua streams
+
+#+VIDIOT-GT_LIST: https://www.youtube.com/@sachactube/streams :newest=10
+| 114 |   |   | 1:00:59 | 2026-11-17 | [[https://www.youtube.com/watch?v=1YFh5I3OqEA][1YFh5I3OqEA]] | Yay Emacs 57: Working on Emacs News                                                             |
+| 115 |   |   |   22:34 | 2026-11-17 | [[https://www.youtube.com/watch?v=CWHbDpPAdRg][CWHbDpPAdRg]] | Yay Emacs 58: Org by voice: change task status, reschedule                                      |
+| 116 |   |   | 1:03:50 | 2026-11-19 | [[https://www.youtube.com/watch?v=oXNSZPVLoAM][oXNSZPVLoAM]] | Yay Emacs 59: Updating subed, maybe working on open captions for subed-record and compile-media |
+| 117 |   |   | 1:25:01 | 2026-11-22 | [[https://www.youtube.com/watch?v=haxIef37j0c][haxIef37j0c]] | Yay Emacs 60: speech recognition: let's add a voice cursor!                                     |
+| 118 |   |   | 2:18:47 | 2026-11-23 | [[https://www.youtube.com/watch?v=6q_QGQauU5M][6q_QGQauU5M]] | Yay Emacs 61: editing videos and subtitles                                                      |
+| 119 |   |   | 1:29:40 | 2026-11-24 | [[https://www.youtube.com/watch?v=wbQ3mJQ9OJE][wbQ3mJQ9OJE]] | Yay Emacs 62: Working on Emacs News                                                             |
+| 120 |   |   |   19:57 | 2026-11-25 | [[https://www.youtube.com/watch?v=-J2YP51vIKI][-J2YP51vIKI]] | Yay Emacs 63: Ethermacs, words per minute, typing + voice                                       |
+| 121 |   |   | 2:06:16 | 2026-11-24 | [[https://www.youtube.com/watch?v=V9hwH4amYhQ][V9hwH4amYhQ]] | Emacs by Voice meetup                                                                           |
+| 122 |   |   | 1:11:39 | 2026-11-24 | [[https://www.youtube.com/watch?v=jCfKwzGdCCk][jCfKwzGdCCk]] | Yay Emacs 64: Making notes from the Emacs by Voice meetup                                       |
+| 123 |   |   |     N/A | 2026-11-27 | [[https://www.youtube.com/watch?v=BEfnIEXZKsw][BEfnIEXZKsw]] | Yay Emacs 64: Making notes from the Emacs by Voice meetup                                       |
+
+** Sacha Chua videos
+
+#+VIDIOT-GT_LIST: https://www.youtube.com/@sachactube/videos :newest=20
+| 58 |   |   |    3:47 | 2026-07-05 | [[https://www.youtube.com/watch?v=C7fZ2mCrxgw][C7fZ2mCrxgw]] | Re: Prot: Français: Je lis pour apprendre des nouveaux mots                |
+| 59 |   |   |    3:54 | 2026-07-14 | [[https://www.youtube.com/watch?v=IBi4thJN_CA][IBi4thJN_CA]] | Voulez-vous parler d'Emacs avec Prot et moi ?                               |
+| 60 |   |   |    8:02 | 2026-07-16 | [[https://www.youtube.com/watch?v=vgBWHbskKMw][vgBWHbskKMw]] | 2026-06-09 Des virelangues                                                 |
+| 61 |   |   |    8:19 | 2026-07-16 | [[https://www.youtube.com/watch?v=c7Kgxngu5JM][c7Kgxngu5JM]] | 2026-07-14 Des virelangues                                                 |
+| 62 |   |   | 1:57:39 | 2026-08-06 | [[https://www.youtube.com/watch?v=sxqsIgXYkVw][sxqsIgXYkVw]] | Emacs Chat : Richard Bonichon (en français)                                 |
+| 63 |   |   |    3:27 | 2026-08-07 | [[https://www.youtube.com/watch?v=C0ie2TqWUVs][C0ie2TqWUVs]] | 2026-08-07 Des virelangues                                                 |
+| 64 |   |   |    5:18 | 2026-08-12 | [[https://www.youtube.com/watch?v=XHlVWD7LdVQ][XHlVWD7LdVQ]] | 2026-08-11 Des virelangues                                                 |
+| 65 |   |   |    4:33 | 2026-08-27 | [[https://www.youtube.com/watch?v=Da2HEcfiO88][Da2HEcfiO88]] | 2026-08-25 Des virelangues                                                 |
+| 66 |   |   |    4:56 | 2026-08-27 | [[https://www.youtube.com/watch?v=yzStVyerfmU][yzStVyerfmU]] | 2026-08-18 Des virelangues                                                 |
+| 67 |   |   |    3:28 | 2026-09-02 | [[https://www.youtube.com/watch?v=95z_AKD0EkI][95z_AKD0EkI]] | 2026-09-01 Des virelangues                                                 |
+| 68 |   |   |    0:42 | 2026-09-12 | [[https://www.youtube.com/watch?v=Hl_0WrOyROs][Hl_0WrOyROs]] | Quick Orukeet demonstration inside Emacs                                   |
+| 69 |   |   |    6:54 | 2026-09-16 | [[https://www.youtube.com/watch?v=cSlwcIT1EGg][cSlwcIT1EGg]] | 2026-09-15 Des virelangues                                                 |
+| 70 |   |   |    1:54 | 2026-09-27 | [[https://www.youtube.com/watch?v=j2YSbH6OMD8][j2YSbH6OMD8]] | Playing around with OBS, Emacs, and speech commands                        |
+| 71 |   |   |    2:44 | 2026-10-07 | [[https://www.youtube.com/watch?v=rGAXW9S4AiE][rGAXW9S4AiE]] | Des commandes vocales pour ajouter des tâches sur Emacs                    |
+| 72 |   |   |    4:48 | 2026-10-18 | [[https://www.youtube.com/watch?v=RQKDsC9aHVM][RQKDsC9aHVM]] | 2026-10-16 Des virelangues                                                 |
+| 73 |   |   |    4:48 | 2026-10-27 | [[https://www.youtube.com/watch?v=gaOvp23ZdOg][gaOvp23ZdOg]] | 2026-10-21 Des virelangues                                                 |
+| 74 |   |   |    3:27 | 2026-10-27 | [[https://www.youtube.com/watch?v=Alivy5jvqLU][Alivy5jvqLU]] | 2026-10-27 Des virelangues                                                 |
+| 75 |   |   |    4:05 | 2026-11-03 | [[https://www.youtube.com/watch?v=TJzxr2Mu-m4][TJzxr2Mu-m4]] | 2026-11-03 Des virelangues                                                 |
+| 76 |   |   |    5:04 | 2026-11-13 | [[https://www.youtube.com/watch?v=Tc8YOZIzglY][Tc8YOZIzglY]] | 2026-11-11 Des virelangues                                                 |
+| 77 |   |   |   52:20 | 2026-11-27 | [[https://www.youtube.com/watch?v=VeCFlU7tF1E][VeCFlU7tF1E]] | Michael's Emacs speech recognition demo and discussion at Linux Saloon 228 |
