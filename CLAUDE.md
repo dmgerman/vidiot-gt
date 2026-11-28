@@ -24,6 +24,8 @@ An Emacs package for managing YouTube playlist information in org-mode files. Us
 - Records each list's scrape time and refreshes only what is newer;
   `C-u` scrapes in full
 - Fetches in the background (at most 4 lists at once); `vidiot-gt-cancel`
+- Summaries (`#+VIDIOT-GT_SUMMARY:`): the newest rows of the buffer's
+  lists in one table, linked back; notes flow back to the lists
 - Keeps annotated rows that leave the fetch, with the index they had
 - Five directive filters: `:offset`, `:newest`, `:min-length`,
   `:since`, `:match`
@@ -230,6 +232,38 @@ Async tests stub `vidiot-gt--fetch-json-async` to queue requests and
 answer them with `vidiot-gt-test--drain`, so a test can edit the
 buffer mid-update; `vidiot-gt--async-p` is stubbed to t.
 
+### Summaries
+
+`#+VIDIOT-GT_SUMMARY:` (`vidiot-gt-summary-directive`) takes
+`vidiot-gt--summary-param-specs` (newest, min-length, since, match,
+scope), parsed by `vidiot-gt--parse-summary-args` with the shared
+`vidiot-gt--strip-params`; it has no URL.  `:since` takes `-Nd` in
+lists and summaries (`vidiot-gt--normalize-date`, UTC today); lists
+also take `:name` (type `text`), their name in summaries.
+
+- `vidiot-gt--summary-scope`: the buffer, or with `:scope=subtree` the
+  subtree of the heading the summary line is under.
+- `vidiot-gt--summary-sources`: the list tables in scope (label, start,
+  bounds, rows); `vidiot-gt--source-label` is `:name`, else the
+  heading, else the handle or playlist.
+- `vidiot-gt--summary-push-notes`: classifies each annotated summary
+  row (`vidiot-gt--note-status`: copy, same, conflict, orphan) and
+  writes `copy` notes into the list tables, last list first.
+- `vidiot-gt--summary-rows`: the first copy of each video across the
+  sources, filtered with `vidiot-gt--row-keep-p`, newest first
+  (`vidiot-gt--newest-first`, stable, unknown dates last), `:newest`
+  of them, plus conflict and orphan rows marked with
+  `vidiot-gt--warning-mark`.  The first cell is a `vidiot-gt:ID` link
+  (`vidiot-gt--follow-link`, registered with `org-link-set-parameters`).
+- `vidiot-gt--rebuild-summary`: push notes, recompute, write, in one
+  `with-undo-amalgamate`.  `vidiot-gt--update-summary` with FULL
+  pushes notes, then `vidiot-gt--update-lists` for its scope.
+- `vidiot-gt-update-all` pushes every summary's notes, then
+  `vidiot-gt--update-lists`: synchronously it rebuilds the summaries
+  after the lists; in the background each summary is a `waiting` job
+  of the batch (`vidiot-gt--wait-summary`), rebuilt by
+  `vidiot-gt--batch-advance` when no list is queued or running.
+
 ### Update Flow Notes
 
 - The date column comes from `contentDetails.videoPublishedAt`, not
@@ -263,6 +297,7 @@ buffer mid-update; `vidiot-gt--async-p` is stubbed to t.
 - `vidiot-gt-update-at-point` - Update only the directive at point (interactive)
 - `vidiot-gt-ctrl-c-ctrl-c` - For `org-ctrl-c-ctrl-c-hook`: on a directive line, update it and claim C-c C-c; elsewhere return nil
 - `vidiot-gt-cancel` - Cancel the background updates of the buffer
+- `vidiot-gt-jump-to-source` - From a summary row to the video's row in its list
 - `vidiot-gt-strip-vtt-tags` - Remove WebVTT markup tags from region or buffer (interactive)
 - `vidiot-gt-dedup-vtt-lines` - Remove the caption lines YouTube automatic captions repeat from cue to cue (interactive)
 

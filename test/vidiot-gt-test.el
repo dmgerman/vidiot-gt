@@ -2069,6 +2069,433 @@ and reports once at the end."
         (vidiot-gt-test--drain)
         (should (equal (buffer-string) before))))))
 
+;;; Summary lists
+
+(defun vidiot-gt-test--list-block (heading directive rows)
+  "Return an org heading HEADING with a list DIRECTIVE and its ROWS.
+ROWS are (INDEX NOTE ID TITLE DATE)."
+  (concat (when heading (concat heading "\n"))
+          "#+VIDIOT-GT_LIST: " directive "\n"
+          (mapconcat (lambda (r)
+                       (concat (vidiot-gt-test--row-line
+                                (nth 0 r) (nth 1 r) (nth 2 r) (nth 3 r) (nth 4 r))
+                               "\n"))
+                     rows "")
+          "\n"))
+
+(defun vidiot-gt-test--summary-line (source note id title date)
+  "Return a summary table line: SOURCE cell, NOTE, ID, TITLE, DATE."
+  (format "| %s | %s |  | 10:00 | %s | [[https://www.youtube.com/watch?v=%s][%s]] | %s |"
+          source note date id id title))
+
+(defun vidiot-gt-test--summary-rows (&optional n)
+  "Return (ID SOURCE-CELL NOTE1) for each row of the Nth summary (default 0)."
+  (save-excursion
+    (goto-char (point-min))
+    (re-search-forward "^#\\+VIDIOT-GT_SUMMARY:" nil nil (1+ (or n 0)))
+    (mapcar (lambda (r) (list (cdr (assoc 'video-id r))
+                              (cdr (assoc 'index r))
+                              (cdr (assoc 'note1 r))))
+            (cdr (vidiot-gt--table-at-directive)))))
+
+(defun vidiot-gt-test--source-note (id)
+  "Return note1 of the first list row for video ID."
+  (save-excursion
+    (goto-char (point-min))
+    (re-search-forward (format "^| [0-9]+ | \\([^|]*\\)|.*v=%s\\]" (regexp-quote id)))
+    (string-trim (match-string 1))))
+
+(defmacro vidiot-gt-test--with-summary-clock (&rest body)
+  "Run BODY at 2026-11-28T02:00:00Z, with every API call an error."
+  (declare (indent 0))
+  `(cl-letf (((symbol-function 'vidiot-gt--now) (lambda () "2026-11-28T02:00:00Z"))
+             ((symbol-function 'vidiot-gt--async-p) (lambda () nil))
+             ((symbol-function 'vidiot-gt--fetch-json)
+              (lambda (url) (error "No API call expected: %s" url)))
+             ((symbol-function 'vidiot-gt--fetch-json-async)
+              (lambda (url &rest _) (error "No API call expected: %s" url))))
+     ,@body))
+
+(defun vidiot-gt-test--two-lists ()
+  "Insert lists A and B and a summary heading S (empty directive) after them."
+  (org-mode)
+  (insert (vidiot-gt-test--list-block
+           "* A" "https://www.youtube.com/@a"
+           '(("0" "" "a1" "a one" "2026-11-20")
+             ("1" "" "a2" "a two" "2026-11-26")))
+          (vidiot-gt-test--list-block
+           "* B" "https://www.youtube.com/@b"
+           '(("0" "" "b1" "b one" "2026-11-24")
+             ("1" "" "b2" "b two" "2026-11-27")))))
+
+(defun vidiot-gt-test--update-summary (&optional n full)
+  "Update the Nth summary of the buffer (default 0), FULL as the prefix."
+  (goto-char (point-min))
+  (re-search-forward "^#\\+VIDIOT-GT_SUMMARY:" nil nil (1+ (or n 0)))
+  (vidiot-gt-update-at-point full))
+
+(ert-deftest vidiot-gt-test/summary-args-parse ()
+  "A summary takes the content filters and `:scope', but no URL."
+  (vidiot-gt-test--with-summary-clock
+    (should (equal (vidiot-gt--parse-summary-args ":since=-7d :newest=5 :scope=subtree")
+                   '(t ((since . "2026-11-21") (newest . 5) (scope . subtree)))))
+    (should (equal (vidiot-gt--parse-summary-args "") '(t nil)))
+    (should (equal (vidiot-gt--parse-summary-args ":scope=everything")
+                   '(nil ":scope=everything")))
+    (should (equal (car (vidiot-gt--parse-summary-args "https://www.youtube.com/@x"))
+                   nil))))
+
+(ert-deftest vidiot-gt-test/since-takes-a-number-of-days ()
+  "`:since=-Nd' means N days before today, in lists and summaries."
+  (vidiot-gt-test--with-summary-clock
+    (should (equal (vidiot-gt--parse-directive-args "https://www.youtube.com/@x :since=-7d")
+                   '("https://www.youtube.com/@x" ((since . "2026-11-21")))))
+    (should (equal (cadr (vidiot-gt--parse-directive-args
+                          "https://www.youtube.com/@x :since=-0d"))
+                   '((since . "2026-11-28"))))))
+
+(ert-deftest vidiot-gt-test/summary-rejects-bad-text ()
+  "A malformed summary directive is refused."
+  (vidiot-gt-test--with-summary-clock
+    (dolist (bad '(":scope=everything" ":foo=1" "junk" ":since=-7"))
+      (with-temp-buffer
+        (vidiot-gt-test--two-lists)
+        (insert "#+VIDIOT-GT_SUMMARY: " bad "\n")
+        (should-error (vidiot-gt-test--update-summary) :type 'user-error)))))
+
+(ert-deftest vidiot-gt-test/summary-copies-rows-newest-first ()
+  "The summary copies every list row, newest first, linked to its list."
+  (vidiot-gt-test--with-summary-clock
+    (with-temp-buffer
+      (vidiot-gt-test--two-lists)
+      (insert "* S\n#+VIDIOT-GT_SUMMARY:\n")
+      (vidiot-gt-test--update-summary)
+      (should (equal (vidiot-gt-test--summary-rows)
+                     '(("b2" "[[vidiot-gt:b2][B]]" "")
+                       ("a2" "[[vidiot-gt:a2][A]]" "")
+                       ("b1" "[[vidiot-gt:b1][B]]" "")
+                       ("a1" "[[vidiot-gt:a1][A]]" "")))))))
+
+(ert-deftest vidiot-gt-test/summary-applies-its-filters ()
+  "`:since', `:match' and `:newest' select the summary's rows."
+  (vidiot-gt-test--with-summary-clock
+    (dolist (case '((":since=-3d" ("b2" "a2"))
+                    (":since=20261124 :match=two" ("b2" "a2"))
+                    (":newest=3" ("b2" "a2" "b1"))
+                    (":match=one :newest=1" ("b1"))))
+      (with-temp-buffer
+        (vidiot-gt-test--two-lists)
+        (insert "* S\n#+VIDIOT-GT_SUMMARY: " (car case) "\n")
+        (vidiot-gt-test--update-summary)
+        (should (equal (mapcar #'car (vidiot-gt-test--summary-rows)) (cadr case)))))))
+
+(ert-deftest vidiot-gt-test/summary-source-name ()
+  "`:name' on a list overrides its heading as the summary's source name."
+  (vidiot-gt-test--with-summary-clock
+    (with-temp-buffer
+      (org-mode)
+      (insert (vidiot-gt-test--list-block
+               "* A heading" "https://www.youtube.com/@a :name=\"Alpha\""
+               '(("0" "" "a1" "a one" "2026-11-20")))
+              (vidiot-gt-test--list-block
+               nil "https://www.youtube.com/@b"
+               '(("0" "" "b1" "b one" "2026-11-21")))
+              "#+VIDIOT-GT_SUMMARY:\n")
+      (vidiot-gt-test--update-summary)
+      ;; The list after "* A heading" without :name takes that heading too.
+      (should (equal (mapcar #'cadr (vidiot-gt-test--summary-rows))
+                     '("[[vidiot-gt:b1][A heading]]" "[[vidiot-gt:a1][Alpha]]"))))))
+
+(ert-deftest vidiot-gt-test/summary-first-copy-of-a-video-wins ()
+  "A video in two lists appears once, from the first list in the buffer."
+  (vidiot-gt-test--with-summary-clock
+    (with-temp-buffer
+      (org-mode)
+      (insert (vidiot-gt-test--list-block
+               "* All" "https://www.youtube.com/@x"
+               '(("0" "" "v1" "one" "2026-11-20")))
+              (vidiot-gt-test--list-block
+               "* Streams" "https://www.youtube.com/@x/streams"
+               '(("0" "" "v1" "one" "2026-11-20")
+                 ("1" "" "v2" "two" "2026-11-21")))
+              "* S\n#+VIDIOT-GT_SUMMARY:\n")
+      (vidiot-gt-test--update-summary)
+      (should (equal (mapcar #'cadr (vidiot-gt-test--summary-rows))
+                     '("[[vidiot-gt:v2][Streams]]" "[[vidiot-gt:v1][All]]"))))))
+
+(ert-deftest vidiot-gt-test/summary-scope-subtree ()
+  "With `:scope=subtree' only the lists in the summary's subtree count."
+  (vidiot-gt-test--with-summary-clock
+    (with-temp-buffer
+      (org-mode)
+      (insert "* Group\n"
+              (vidiot-gt-test--list-block
+               "** A" "https://www.youtube.com/@a"
+               '(("0" "" "a1" "a one" "2026-11-20")))
+              "** S\n#+VIDIOT-GT_SUMMARY: :scope=subtree\n\n"
+              "* Elsewhere\n"
+              (vidiot-gt-test--list-block
+               "** B" "https://www.youtube.com/@b"
+               '(("0" "" "b1" "b one" "2026-11-21"))))
+      (vidiot-gt-test--update-summary)
+      ;; The summary's own heading is S, so its subtree is S alone; the
+      ;; scope is the subtree of the heading the summary sits under.
+      (should (equal (mapcar #'car (vidiot-gt-test--summary-rows)) nil)))
+    (with-temp-buffer
+      (org-mode)
+      (insert "* Group\n#+VIDIOT-GT_SUMMARY: :scope=subtree\n\n"
+              (vidiot-gt-test--list-block
+               "** A" "https://www.youtube.com/@a"
+               '(("0" "" "a1" "a one" "2026-11-20")))
+              "* Elsewhere\n"
+              (vidiot-gt-test--list-block
+               "** B" "https://www.youtube.com/@b"
+               '(("0" "" "b1" "b one" "2026-11-21"))))
+      (vidiot-gt-test--update-summary)
+      (should (equal (mapcar #'car (vidiot-gt-test--summary-rows)) '("a1"))))))
+
+(ert-deftest vidiot-gt-test/summary-never-reads-a-summary ()
+  "Rows of another summary are not sources."
+  (vidiot-gt-test--with-summary-clock
+    (with-temp-buffer
+      (vidiot-gt-test--two-lists)
+      (insert "* Old\n#+VIDIOT-GT_SUMMARY:\n"
+              (vidiot-gt-test--summary-line "[[vidiot-gt:z9][Gone]]" "" "z9" "zed" "2026-11-27")
+              "\n\n* S\n#+VIDIOT-GT_SUMMARY:\n")
+      (vidiot-gt-test--update-summary 1)
+      (should-not (assoc "z9" (vidiot-gt-test--summary-rows 1))))))
+
+(ert-deftest vidiot-gt-test/summary-note-goes-to-an-empty-source ()
+  "A note written in the summary is copied to its list row when that is empty."
+  (vidiot-gt-test--with-summary-clock
+    (with-temp-buffer
+      (vidiot-gt-test--two-lists)
+      (insert "* S\n#+VIDIOT-GT_SUMMARY:\n"
+              (vidiot-gt-test--summary-line "[[vidiot-gt:a2][A]]" "watch" "a2" "a two" "2026-11-26")
+              "\n")
+      (vidiot-gt-test--update-summary)
+      (should (equal (vidiot-gt-test--source-note "a2") "watch"))
+      (should (equal (assoc "a2" (vidiot-gt-test--summary-rows))
+                     '("a2" "[[vidiot-gt:a2][A]]" "watch"))))))
+
+(ert-deftest vidiot-gt-test/summary-row-copied-out-of-range-is-dropped ()
+  "Once its note is in the list, a row the filters no longer select goes."
+  (vidiot-gt-test--with-summary-clock
+    (with-temp-buffer
+      (vidiot-gt-test--two-lists)
+      (insert "* S\n#+VIDIOT-GT_SUMMARY: :since=20261125\n"
+              (vidiot-gt-test--summary-line "[[vidiot-gt:a1][A]]" "old one" "a1" "a one" "2026-11-20")
+              "\n")
+      (vidiot-gt-test--update-summary)
+      (should (equal (vidiot-gt-test--source-note "a1") "old one"))
+      (should (equal (mapcar #'car (vidiot-gt-test--summary-rows)) '("b2" "a2"))))))
+
+(ert-deftest vidiot-gt-test/summary-conflicting-note-stays-with-a-warning ()
+  "A note that differs from a non-empty list note stays in the summary, marked."
+  (let ((messages nil))
+    (vidiot-gt-test--with-summary-clock
+      (cl-letf (((symbol-function 'message)
+                 (lambda (fmt &rest args) (push (and fmt (apply #'format fmt args)) messages))))
+        (with-temp-buffer
+          (org-mode)
+          (insert (vidiot-gt-test--list-block
+                   "* A" "https://www.youtube.com/@a"
+                   '(("0" "seen" "a1" "a one" "2026-11-20")))
+                  "* S\n#+VIDIOT-GT_SUMMARY: :since=20261125\n"
+                  (vidiot-gt-test--summary-line "[[vidiot-gt:a1][A]]" "liked" "a1" "a one" "2026-11-20")
+                  "\n")
+          (vidiot-gt-test--update-summary)
+          (should (equal (vidiot-gt-test--source-note "a1") "seen"))
+          (should (equal (vidiot-gt-test--summary-rows)
+                         '(("a1" "⚠ [[vidiot-gt:a1][A]]" "liked"))))
+          (should (seq-some (lambda (m) (and m (string-match-p "a1.*list has another note" m)))
+                            messages)))))))
+
+(ert-deftest vidiot-gt-test/summary-orphan-note-stays-with-a-warning ()
+  "A noted row whose video is in no list stays in the summary, marked."
+  (vidiot-gt-test--with-summary-clock
+    (with-temp-buffer
+      (vidiot-gt-test--two-lists)
+      (insert "* S\n#+VIDIOT-GT_SUMMARY: :newest=1\n"
+              (vidiot-gt-test--summary-line "[[vidiot-gt:z9][Gone]]" "keep" "z9" "zed" "2026-11-01")
+              "\n")
+      (vidiot-gt-test--update-summary)
+      (should (equal (vidiot-gt-test--summary-rows)
+                     '(("b2" "[[vidiot-gt:b2][B]]" "")
+                       ("z9" "⚠ [[vidiot-gt:z9][Gone]]" "keep")))))))
+
+(ert-deftest vidiot-gt-test/summary-warning-clears-when-resolved ()
+  "The warning goes once the summary's note and the list's note agree."
+  (vidiot-gt-test--with-summary-clock
+    (with-temp-buffer
+      (org-mode)
+      (insert (vidiot-gt-test--list-block
+               "* A" "https://www.youtube.com/@a"
+               '(("0" "liked" "a1" "a one" "2026-11-20")))
+              "* S\n#+VIDIOT-GT_SUMMARY:\n"
+              (vidiot-gt-test--summary-line "⚠ [[vidiot-gt:a1][A]]" "liked" "a1" "a one" "2026-11-20")
+              "\n")
+      (vidiot-gt-test--update-summary)
+      (should (equal (vidiot-gt-test--summary-rows)
+                     '(("a1" "[[vidiot-gt:a1][A]]" "liked")))))))
+
+(ert-deftest vidiot-gt-test/summary-jump-to-source ()
+  "From a summary row, the link and the command go to the list's row."
+  (vidiot-gt-test--with-summary-clock
+    (with-temp-buffer
+      (vidiot-gt-test--two-lists)
+      (insert "* S\n#+VIDIOT-GT_SUMMARY:\n")
+      (vidiot-gt-test--update-summary)
+      (goto-char (point-min))
+      (search-forward "[[vidiot-gt:b1]")
+      (vidiot-gt-jump-to-source)
+      (should (looking-at "| 0 .*v=b1\\]"))
+      (goto-char (point-max))
+      (vidiot-gt--follow-link "a2")
+      (should (looking-at "| 1 .*v=a2\\]"))
+      (should-error (vidiot-gt--follow-link "nope") :type 'user-error))))
+
+(ert-deftest vidiot-gt-test/summary-update-is-one-undo-step ()
+  "One undo reverts the summary and the notes it copied to the lists."
+  (vidiot-gt-test--with-summary-clock
+    (with-temp-buffer
+      (buffer-enable-undo)
+      (vidiot-gt-test--two-lists)
+      (insert "* S\n#+VIDIOT-GT_SUMMARY:\n"
+              (vidiot-gt-test--summary-line "[[vidiot-gt:a2][A]]" "watch" "a2" "a two" "2026-11-26")
+              "\n")
+      (undo-boundary)
+      (let ((before (buffer-string)))
+        (vidiot-gt-test--update-summary)
+        (undo-boundary)
+        (let ((last-command nil))
+          (undo))
+        (should (equal (buffer-string) before))))))
+
+(ert-deftest vidiot-gt-test/summary-ctrl-c-ctrl-c ()
+  "\\[org-ctrl-c-ctrl-c] on a summary line rebuilds it."
+  (vidiot-gt-test--with-summary-clock
+    (with-temp-buffer
+      (vidiot-gt-test--two-lists)
+      (insert "* S\n#+VIDIOT-GT_SUMMARY: :newest=1\n")
+      (forward-line -1)
+      (should (vidiot-gt-ctrl-c-ctrl-c))
+      (should (equal (mapcar #'car (vidiot-gt-test--summary-rows)) '("b2"))))))
+
+(ert-deftest vidiot-gt-test/summary-update-from-its-table ()
+  "`update-at-point' inside a summary's table rebuilds that summary."
+  (vidiot-gt-test--with-summary-clock
+    (with-temp-buffer
+      (vidiot-gt-test--two-lists)
+      (insert "* S\n#+VIDIOT-GT_SUMMARY: :newest=2\n"
+              (vidiot-gt-test--summary-line "[[vidiot-gt:a1][A]]" "" "a1" "a one" "2026-11-20")
+              "\n")
+      (search-backward "a one")
+      (vidiot-gt-update-at-point)
+      (should (equal (mapcar #'car (vidiot-gt-test--summary-rows)) '("b2" "a2"))))))
+
+(defun vidiot-gt-test--refresh-stub (new)
+  "Stub the list refresh: each list fetch returns NEW, an (ID DATE TITLE) list."
+  (lambda (_id &rest _)
+    (vidiot-gt-test--fetch-result (vidiot-gt-test--fake-videos new))))
+
+(ert-deftest vidiot-gt-test/summary-prefix-copies-notes-then-refreshes ()
+  "\\[universal-argument] on a summary copies its notes to the lists, refreshes
+the lists, then rebuilds; a noted video the refresh no longer fetches is
+kept by its list, so the summary keeps it too."
+  (cl-letf (((symbol-function 'vidiot-gt--now) (lambda () "2026-11-28T02:00:00Z"))
+            ((symbol-function 'vidiot-gt--async-p) (lambda () nil))
+            ((symbol-function 'vidiot-gt--fetch-uploads-playlist-id)
+             (lambda (handle) (concat "UU" (substring handle 1))))
+            ((symbol-function 'vidiot-gt--fetch-all-videos)
+             (vidiot-gt-test--refresh-stub '(("n1" "2026-11-27" "new one")))))
+    (with-temp-buffer
+      (org-mode)
+      (insert (vidiot-gt-test--list-block
+               "* A" "https://www.youtube.com/playlist?list=PLa"
+               '(("0" "" "a1" "a one" "2026-11-20")))
+              "* S\n#+VIDIOT-GT_SUMMARY:\n"
+              (vidiot-gt-test--summary-line "[[vidiot-gt:a1][A]]" "keep" "a1" "a one" "2026-11-20")
+              "\n")
+      (vidiot-gt-test--update-summary 0 '(4))
+      (should (equal (vidiot-gt-test--source-note "a1") "keep"))
+      (should (equal (mapcar #'car (vidiot-gt-test--summary-rows)) '("n1" "a1"))))))
+
+(ert-deftest vidiot-gt-test/update-all-rebuilds-summaries-after-lists ()
+  "`update-all' refreshes the lists first, then rebuilds the summaries."
+  (cl-letf (((symbol-function 'vidiot-gt--now) (lambda () "2026-11-28T02:00:00Z"))
+            ((symbol-function 'vidiot-gt--async-p) (lambda () nil))
+            ((symbol-function 'vidiot-gt--fetch-all-videos)
+             (vidiot-gt-test--refresh-stub '(("n1" "2026-11-27" "new one")))))
+    (with-temp-buffer
+      (org-mode)
+      (insert "* S\n#+VIDIOT-GT_SUMMARY:\n\n"
+              (vidiot-gt-test--list-block
+               "* A" "https://www.youtube.com/playlist?list=PLa" nil))
+      (vidiot-gt-update-all)
+      (should (equal (mapcar #'car (vidiot-gt-test--summary-rows)) '("n1"))))))
+
+(ert-deftest vidiot-gt-test/async-update-all-rebuilds-summaries-at-the-end ()
+  "In the background, summaries are rebuilt once every list is done."
+  (let ((last-message nil))
+    (vidiot-gt-test--with-async
+        (vidiot-gt-test--channel-responder '(("a" ("va" "2026-11-27T10:00:00Z" "a"))))
+      (cl-letf (((symbol-function 'message)
+                 (lambda (fmt &rest args)
+                   (setq last-message (and fmt (apply #'format fmt args))))))
+        (with-temp-buffer
+          (org-mode)
+          (insert "* S\n#+VIDIOT-GT_SUMMARY:\n\n* A\n#+VIDIOT-GT_LIST: https://www.youtube.com/@a\n")
+          (vidiot-gt-update-all)
+          (should (null (vidiot-gt-test--summary-rows)))
+          (vidiot-gt-test--drain)
+          (should (equal (mapcar #'car (vidiot-gt-test--summary-rows)) '("va")))
+          (should (null (vidiot-gt-test--jobs)))
+          (should (equal last-message
+                         "vidiot-gt: updated 1 of 1 lists, rebuilt 1 summary")))))))
+
+(ert-deftest vidiot-gt-test/async-summary-prefix-waits-for-its-lists ()
+  "In the background, \\[universal-argument] on a summary rebuilds it after
+its lists are refreshed."
+  (vidiot-gt-test--with-async
+      (vidiot-gt-test--channel-responder '(("a" ("va" "2026-11-27T10:00:00Z" "a"))))
+    (with-temp-buffer
+      (org-mode)
+      (insert "* S\n#+VIDIOT-GT_SUMMARY:\n\n* A\n#+VIDIOT-GT_LIST: https://www.youtube.com/@a\n")
+      (vidiot-gt-test--update-summary 0 '(4))
+      (should (null (vidiot-gt-test--summary-rows)))
+      (vidiot-gt-test--drain)
+      (should (equal (mapcar #'car (vidiot-gt-test--summary-rows)) '("va")))
+      (should (null (vidiot-gt-test--jobs))))))
+
+(ert-deftest vidiot-gt-test/fixture-summary ()
+  "The fixture's summary: the last week of every list, newest first, no repeats."
+  (vidiot-gt-test--with-summary-clock
+    (with-temp-buffer
+      (insert-file-contents vidiot-gt-test--fixture)
+      (org-mode)
+      (vidiot-gt-test--update-summary)
+      (let* ((rows (cdr (save-excursion
+                          (goto-char (point-min))
+                          (re-search-forward "^#\\+VIDIOT-GT_SUMMARY:")
+                          (vidiot-gt--table-at-directive))))
+             (dates (mapcar (lambda (r) (cdr (assoc 'published r))) rows))
+             (ids (mapcar (lambda (r) (cdr (assoc 'video-id r))) rows))
+             (sources (delete-dups
+                       (mapcar (lambda (r)
+                                 (and (string-match "\\]\\[\\([^]]+\\)\\]\\]" (cdr (assoc 'index r)))
+                                      (match-string 1 (cdr (assoc 'index r)))))
+                               rows))))
+        (should rows)
+        (should (seq-every-p (lambda (d) (not (string< d "2026-11-21"))) dates))
+        (should (equal dates (sort (copy-sequence dates) (lambda (a b) (string< b a)))))
+        (should (= (length ids) (length (delete-dups (copy-sequence ids)))))
+        ;; Sacha's all-uploads list comes before her streams and videos,
+        ;; so it is the source of every video of hers.
+        (should (member "Sacha Chua all" sources))
+        (should-not (member "Sacha Chua streams" sources))
+        (should (member "NFL highlights" sources))))))
+
 ;;; Fixture: a real org file's playlist section
 
 (defconst vidiot-gt-test--fixture

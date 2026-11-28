@@ -163,8 +163,11 @@ space).  Five parameters are recognized:
 - =:min-length=N= — keep only videos whose duration is at least =N=
   minutes.  Videos with unknown duration are excluded.
 - =:since=DATE= — keep only videos published on =DATE= or later.
+  =DATE= may also be =-Nd=: =N= days before today.
   =DATE= is written =YYYYMMDD= or =YYYY-MM-DD=.  Videos with an
   unknown publication date are excluded.
+- =:name=TEXT= — the list's name in summaries (see /Summaries/);
+  quote it if it has spaces.
 - =:scraped=TIME= — written by vidiot-gt, not by you: when the list
   was last scraped.  See /Refreshing since the last scrape/ below.
 - =:match=REGEXP= — keep only videos whose title matches =REGEXP=, an
@@ -402,6 +405,47 @@ full scrape.
 - The table is realigned (=org-table-align=) after every update, so
   columns stay sized to their contents.
 
+** 5. Summaries
+
+A summary gathers the newest rows of the lists in a buffer into one
+table, without fetching anything:
+
+#+begin_src org
+,* This week
+,#+VIDIOT-GT_SUMMARY: :since=-7d
+| [[vidiot-gt:7U_wV93PN78][Nate B Jones]] |  |  | 18:04 | 2026-11-27 | [[...][7U_wV93PN78]] | ... |
+| [[vidiot-gt:A9QVsw6RcJs][CBC About That]] |  |  |  2:59 | 2026-11-26 | [[...][A9QVsw6RcJs]] | ... |
+#+end_src
+
+- Each row is a copy of a list row, newest first.  Its first cell
+  names the list and links to the row there (=C-c C-o=, or
+  =M-x vidiot-gt-jump-to-source= anywhere on the row).
+- The list's name is its =:name= parameter
+  (=#+VIDIOT-GT_LIST: URL :name="Nate"=), or else the heading it is
+  under.
+- A video in several lists appears once, from the first of them in
+  the buffer.
+- A summary never reads another summary.
+- Parameters: =:newest=, =:since= (including =-7d=), =:min-length=
+  and =:match=, as for lists, and =:scope=subtree= to read only the
+  lists in the subtree of the heading the summary is under.  Without
+  it the summary reads the whole buffer.
+
+/Notes/.  A note written in a summary row is copied to its list row
+when that row has none.  The summary row is then just a copy again,
+and goes once the filters no longer select it; the note stays in the
+list, which keeps annotated rows.  A note that cannot be copied,
+because the list row has another note or no list has the video, keeps
+its summary row, marked with =⚠= and named in a message.  The mark
+goes on the first update after the two notes agree.
+
+/Updating/.  =C-c C-c= or =M-x vidiot-gt-update-at-point= on a
+summary rebuilds it from the tables as they are.  With =C-u= it first
+copies its notes to its lists, then refreshes those lists, then
+rebuilds.  =M-x vidiot-gt-update-all= does the same for every summary
+of the buffer: notes first, lists next, summaries last.  Each rebuild,
+notes copied included, is one undo step.
+
 * Table Format
 
 | Column | Description                                      | Example                   |
@@ -482,6 +526,12 @@ existing directives in your files must be renamed to match.
 
 #+begin_src elisp
 (setq vidiot-gt-directive "#+VIDIOT-GT_LIST")  ; Default
+#+end_src
+
+** Summary Directive
+
+#+begin_src elisp
+(setq vidiot-gt-summary-directive "#+VIDIOT-GT_SUMMARY")  ; Default
 #+end_src
 
 ** Background Updates

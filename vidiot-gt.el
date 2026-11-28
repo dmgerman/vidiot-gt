@@ -99,6 +99,13 @@ The directive should be followed by a colon and URL in org files."
   :type 'string
   :group 'vidiot-gt)
 
+(defcustom vidiot-gt-summary-directive "#+VIDIOT-GT_SUMMARY"
+  "Org-mode directive that marks a summary of the buffer's lists.
+A summary's table is built from the rows of the `vidiot-gt-directive'
+tables, without fetching anything."
+  :type 'string
+  :group 'vidiot-gt)
+
 (defcustom vidiot-gt-async t
   "When non-nil, the update commands fetch in the background.
 Emacs stays usable while the lists update, and each table is written
@@ -789,13 +796,26 @@ fetched ones instead of after all of them."
     ("min-length" . integer)
     ("since"      . date)
     ("match"      . regexp)
+    ("name"       . text)
     ("scraped"    . timestamp))
   "Directive parameters accepted after the URL, as (NAME . TYPE).
 Each is written `:NAME=VALUE'; TYPE constrains the accepted VALUE
-and is one of `integer', `date' (YYYYMMDD or YYYY-MM-DD), `regexp'
-\(a bare token, or any text inside double quotes), or `timestamp' (a
-UTC time, YYYY-MM-DDTHH:MM:SSZ).  `scraped' is written by vidiot-gt
-itself after each successful update.")
+and is one of `integer', `date' (YYYYMMDD, YYYY-MM-DD, or -Nd for N
+days before today), `regexp' (a bare token, or any text inside double
+quotes), `text' (written like a regexp, but any text), or `timestamp'
+\(a UTC time, YYYY-MM-DDTHH:MM:SSZ).  `name' names the list in
+summaries; `scraped' is written by vidiot-gt itself after each
+successful update.")
+
+(defconst vidiot-gt--summary-param-specs
+  '(("newest"     . integer)
+    ("min-length" . integer)
+    ("since"      . date)
+    ("match"      . regexp)
+    ("scope"      . scope))
+  "Parameters a summary directive accepts, as (NAME . TYPE).
+They are those of `vidiot-gt--param-specs' that select rows, plus
+`scope' (`buffer' or `subtree').")
 
 (defun vidiot-gt--param-value-regexp (type)
   "Return the regexp matching the value of a parameter of TYPE.
@@ -803,12 +823,27 @@ The value is captured in group 1, except for the unquoted branch of
 a `regexp' parameter, which is captured in group 2."
   (pcase type
     ('integer "\\([0-9]+\\)")
-    ('date "\\([0-9]\\{8\\}\\|[0-9]\\{4\\}-[0-9]\\{2\\}-[0-9]\\{2\\}\\)")
-    ('regexp "\\(?:\"\\([^\"]*\\)\"\\|\\([^\"[:space:]]+\\)\\)")
+    ('date "\\([0-9]\\{8\\}\\|[0-9]\\{4\\}-[0-9]\\{2\\}-[0-9]\\{2\\}\\|-[0-9]+d\\)")
+    ((or 'regexp 'text) "\\(?:\"\\([^\"]*\\)\"\\|\\([^\"[:space:]]+\\)\\)")
+    ('scope "\\([a-z]+\\)")
     ('timestamp (concat "\\([0-9]\\{4\\}-[0-9]\\{2\\}-[0-9]\\{2\\}"
                         "T[0-9]\\{2\\}:[0-9]\\{2\\}:[0-9]\\{2\\}Z\\)"))))
 
 (defun vidiot-gt--normalize-date (string)
+  "Normalize STRING, a YYYYMMDD or YYYY-MM-DD date, to YYYY-MM-DD.
+STRING may also be -Nd: the date N days before today (UTC).  Return
+nil when STRING does not denote a plausible calendar date."
+  (if (string-match "\\`-\\([0-9]+\\)d\\'" string)
+      ;; Read the days before parsing the clock, which uses the match data.
+      (let ((days (string-to-number (match-string 1 string))))
+        (format-time-string
+         "%Y-%m-%d"
+         (time-subtract (encode-time (iso8601-parse (vidiot-gt--now)))
+                        (* 86400 days))
+         t))
+    (vidiot-gt--normalize-calendar-date string)))
+
+(defun vidiot-gt--normalize-calendar-date (string)
   "Normalize STRING, a YYYYMMDD or YYYY-MM-DD date, to YYYY-MM-DD.
 Return nil when STRING does not denote a plausible calendar date."
   (let* ((digits (replace-regexp-in-string "-" "" string))
@@ -822,7 +857,7 @@ Return nil when STRING does not denote a plausible calendar date."
 (defun vidiot-gt--normalize-timestamp (string)
   "Return STRING, a YYYY-MM-DDTHH:MM:SSZ time, when it is a plausible one.
 Return nil when its date or its time of day is out of range."
-  (and (vidiot-gt--normalize-date (substring string 0 10))
+  (and (vidiot-gt--normalize-calendar-date (substring string 0 10))
        (< (string-to-number (substring string 11 13)) 24)
        (< (string-to-number (substring string 14 16)) 60)
        (< (string-to-number (substring string 17 19)) 60)
@@ -834,6 +869,8 @@ Return nil when RAW is not a valid value for TYPE."
   (pcase type
     ('integer (string-to-number raw))
     ('date (vidiot-gt--normalize-date raw))
+    ('text raw)
+    ('scope (car (member (intern raw) '(buffer subtree))))
     ('timestamp (vidiot-gt--normalize-timestamp raw))
     ;; A syntactically invalid regexp makes `string-match-p' signal
     ;; `invalid-regexp'; catching that here keeps the failure at
@@ -842,8 +879,9 @@ Return nil when RAW is not a valid value for TYPE."
                  (progn (string-match-p raw "") raw)
                (invalid-regexp nil)))))
 
-(defun vidiot-gt--strip-trailing-param (string)
+(defun vidiot-gt--strip-trailing-param (string &optional specs)
   "Strip one trailing `:name=value' parameter from STRING.
+SPECS are the parameters recognized, by default `vidiot-gt--param-specs'.
 Return (REMAINDER NAME . VALUE) on success, the symbol `invalid' when
 a recognized name carries an out-of-range value (e.g. `:since=99999999'),
 or nil when STRING does not end in a recognized parameter.
@@ -851,7 +889,7 @@ or nil when STRING does not end in a recognized parameter.
 Names are matched case-sensitively: `:Offset=5' is not a recognized
 parameter, and is refused rather than treated as `:offset=5'."
   (cl-loop with case-fold-search = nil ; `:Offset=5' is not `:offset=5'
-           for (name . type) in vidiot-gt--param-specs
+           for (name . type) in (or specs vidiot-gt--param-specs)
            for re = (concat "[[:space:]]*:" (regexp-quote name) "="
                             (vidiot-gt--param-value-regexp type) "\\'")
            when (string-match re string)
@@ -908,6 +946,29 @@ token all end up there."
     (if (and (not bad) (vidiot-gt--url-token-p rest))
         (list rest params)
       (list nil rest))))
+
+(defun vidiot-gt--strip-params (rest specs &optional params)
+  "Strip every trailing parameter of SPECS from REST.
+Return (REMAINDER PARAMS), PARAMS in the order they appear, or the
+symbol `invalid' when one carries an invalid value.  PARAMS holds
+those already stripped."
+  (let ((stripped (vidiot-gt--strip-trailing-param rest specs)))
+    (cond
+     ((eq stripped 'invalid) 'invalid)
+     ((null stripped) (list rest params))
+     (t (vidiot-gt--strip-params (car stripped) specs
+                                 (cons (cdr stripped) params))))))
+
+(defun vidiot-gt--parse-summary-args (line)
+  "Parse LINE, the body of a summary directive, into (t PARAMS).
+PARAMS is an alist of the `vidiot-gt--summary-param-specs' in LINE.
+Return (nil LEFTOVER) when LINE holds anything else, LEFTOVER being
+the text that could not be read."
+  (let ((stripped (vidiot-gt--strip-params line vidiot-gt--summary-param-specs)))
+    (if (and (listp stripped)
+             (string-empty-p (string-trim (car stripped))))
+        (list t (cadr stripped))
+      (list nil (string-trim (if (listp stripped) (car stripped) line))))))
 
 (defun vidiot-gt--uploads-playlist-p (playlist-id)
   "Return non-nil when PLAYLIST-ID is a channel's uploads playlist.
@@ -1184,30 +1245,38 @@ the filters select, FRESH the rows added for new videos."
       (org-table-align))
     (buffer-string)))
 
-(defun vidiot-gt--write-update (plan bounds rows)
-  "Write ROWS as the table of the directive on this line, for PLAN.
+(defun vidiot-gt--replace-table (bounds text)
+  "Make TEXT the table of the directive on this line.
 BOUNDS is where the table is now, nil when it has none.  The text is
 replaced by difference, so point and markers stay on the text they
-were on, and the directive records PLAN's scrape time.  The whole
-write is one undo step."
+were on."
+  (cond
+   (bounds
+    (let ((source (generate-new-buffer " *vidiot-gt-table*" t)))
+      (unwind-protect
+          (progn
+            (with-current-buffer source (insert text))
+            ;; A function as the source works with both the
+            ;; Emacs 30 and the Emacs 31 signature.
+            (replace-region-contents (car bounds) (cdr bounds)
+                                     (lambda () source) 1.0))
+        (kill-buffer source))))
+   ((not (string-empty-p text))
+    (save-excursion
+      (end-of-line)
+      (if (eobp)
+          (insert "\n")
+        (forward-line 1))
+      (insert text)))))
+
+(defun vidiot-gt--write-update (plan bounds rows)
+  "Write ROWS as the table of the directive on this line, for PLAN.
+BOUNDS is where the table is now, nil when it has none; see
+`vidiot-gt--replace-table'.  The directive records PLAN's scrape
+time.  The whole write is one undo step."
   (let ((table (vidiot-gt--aligned-table rows)))
     (with-undo-amalgamate
-      (if bounds
-          (let ((source (generate-new-buffer " *vidiot-gt-table*" t)))
-            (unwind-protect
-                (progn
-                  (with-current-buffer source (insert table))
-                  ;; A function as the source works with both the
-                  ;; Emacs 30 and the Emacs 31 signature.
-                  (replace-region-contents (car bounds) (cdr bounds)
-                                           (lambda () source) 1.0))
-              (kill-buffer source)))
-        (save-excursion
-          (end-of-line)
-          (if (eobp)
-              (insert "\n")
-            (forward-line 1))
-          (insert table)))
+      (vidiot-gt--replace-table bounds table)
       ;; Record the scrape only now that the table is written.
       (save-excursion
         (beginning-of-line)
@@ -1281,8 +1350,9 @@ Batch Emacs always fetches synchronously, so scripts finish their work."
                 (overlays-in (point-min) (point-max)))))
 
 (defun vidiot-gt--job-active-p (ov)
-  "Return non-nil when job OV is queued or running."
-  (memq (overlay-get ov 'vidiot-gt-state) '(queued running)))
+  "Return non-nil when job OV is queued, running or waiting.
+A waiting job is a summary to rebuild once its batch's lists are done."
+  (memq (overlay-get ov 'vidiot-gt-state) '(queued running waiting)))
 
 (defun vidiot-gt--job-live-p (ov)
   "Return non-nil when job OV has not been cancelled or lost its buffer."
@@ -1414,9 +1484,12 @@ the whole batch is done; see `vidiot-gt--batch-advance'."
 
 (defun vidiot-gt--batch-advance (buffer batch)
   "Run the queued jobs of BATCH in BUFFER, up to `vidiot-gt-max-parallel'.
-When none is left to run, report the batch and remove its overlays."
-  (let* ((jobs (seq-filter (lambda (ov) (eq (overlay-get ov 'vidiot-gt-batch) batch))
-                           (vidiot-gt--jobs buffer)))
+When none is left to run, rebuild the batch's waiting summaries, report
+the batch and remove its overlays."
+  (let* ((all (seq-filter (lambda (ov) (eq (overlay-get ov 'vidiot-gt-batch) batch))
+                          (vidiot-gt--jobs buffer)))
+         (summaries (seq-filter (lambda (ov) (overlay-get ov 'vidiot-gt-summary)) all))
+         (jobs (seq-remove (lambda (ov) (overlay-get ov 'vidiot-gt-summary)) all))
          (state-p (lambda (state) (lambda (ov) (eq (overlay-get ov 'vidiot-gt-state) state))))
          (running (seq-count (funcall state-p 'running) jobs))
          (queued (seq-filter (funcall state-p 'queued) jobs))
@@ -1427,10 +1500,14 @@ When none is left to run, report the batch and remove its overlays."
                    (- (length jobs) running (length queued)) (length jobs))
           (mapc #'vidiot-gt--run-job
                 (seq-take queued (max 0 (- vidiot-gt-max-parallel running)))))
-      (mapc #'delete-overlay jobs)
-      (message "vidiot-gt: updated %d of %d lists%s"
+      (let ((rebuilt (seq-count #'vidiot-gt--rebuild-waiting-summary summaries)))
+        (mapc #'delete-overlay all)
+        (message "vidiot-gt: updated %d of %d lists%s%s"
                (- (length jobs) (length failed))
                (length jobs)
+               (if (> rebuilt 0)
+                   (format ", rebuilt %d summar%s" rebuilt (if (= rebuilt 1) "y" "ies"))
+                 "")
                (if failed
                    (concat "; failed: "
                            (mapconcat (lambda (ov)
@@ -1439,7 +1516,7 @@ When none is left to run, report the batch and remove its overlays."
                                                  (overlay-get ov 'vidiot-gt-plan))
                                                 (overlay-get ov 'vidiot-gt-error)))
                                       failed "; "))
-                 "")))))
+                 ""))))))
 
 ;;;###autoload
 (defun vidiot-gt-cancel ()
@@ -1461,11 +1538,21 @@ already written stay as they are."
 
 (defun vidiot-gt--update-directive (full)
   "Update the directive on this line, in the background when enabled.
-FULL is as for `vidiot-gt--update-at-point'."
-  (if (vidiot-gt--async-p)
-      (vidiot-gt--start-update full)
+FULL is as for `vidiot-gt--update-at-point'; on a summary it means to
+refresh the summary's lists first."
+  (cond
+   ((looking-at (vidiot-gt--summary-regexp))
+    (vidiot-gt--update-summary full))
+   ((vidiot-gt--async-p)
+    (vidiot-gt--start-update full))
+   (t
     (unless (vidiot-gt--update-at-point full)
-      (user-error "Failed to update playlist at point"))))
+      (user-error "Failed to update playlist at point")))))
+
+(defun vidiot-gt--any-directive-pattern ()
+  "Return the regexp matching the start of a list or a summary directive."
+  (concat "^[[:space:]]*\\(?:" (regexp-quote vidiot-gt-directive)
+          "\\|" (regexp-quote vidiot-gt-summary-directive) "\\):"))
 
 ;;;###autoload
 (defun vidiot-gt-update-at-point (&optional full)
@@ -1484,11 +1571,12 @@ not a directive, signals a `user-error'.
 Only what is newer than the directive's last scrape is fetched; with
 a prefix argument FULL, the whole playlist is scraped again.  When
 `vidiot-gt-async' is non-nil the fetch runs in the background and the
-table is written when it is done; `vidiot-gt-cancel' stops it."
+table is written when it is done; `vidiot-gt-cancel' stops it.
+
+On a summary (`vidiot-gt-summary-directive') the summary is rebuilt
+from its lists; with FULL its lists are refreshed first."
   (interactive "P")
-  (let ((pattern (concat "^[[:space:]]*"
-                         (regexp-quote vidiot-gt-directive)
-                         ":")))
+  (let ((pattern (vidiot-gt--any-directive-pattern)))
     (save-excursion
       (beginning-of-line)
       (cond
@@ -1521,9 +1609,7 @@ To enable:
   (add-hook \\='org-ctrl-c-ctrl-c-hook #\\='vidiot-gt-ctrl-c-ctrl-c)"
   (when (save-excursion
           (beginning-of-line)
-          (looking-at (concat "^[[:space:]]*"
-                              (regexp-quote vidiot-gt-directive)
-                              ":")))
+          (looking-at (vidiot-gt--any-directive-pattern)))
     (vidiot-gt-update-at-point current-prefix-arg)
     t))
 
@@ -1534,32 +1620,386 @@ Scans for directives matching `vidiot-gt-directive' and updates their
 tables, each since its last scrape; with a prefix argument FULL, every
 playlist is scraped again in full.  In the background (see
 `vidiot-gt-async'), at most `vidiot-gt-max-parallel' lists update at
-once, and one message reports them all at the end."
+once, and one message reports them all at the end.
+
+The buffer's summaries first copy their notes to the lists, and are
+rebuilt once every list is updated."
   (interactive "P")
+  (let ((summaries (vidiot-gt--directive-positions
+                    (vidiot-gt--summary-regexp) (point-min) (point-max))))
+    (save-excursion
+      (mapc (lambda (pos) (goto-char pos) (vidiot-gt--summary-push-notes)) summaries))
+    (vidiot-gt--update-lists (point-min) (point-max) full summaries)))
+
+(defun vidiot-gt--update-lists (beg end full summaries)
+  "Update the lists between BEG and END, then rebuild SUMMARIES.
+FULL is as for `vidiot-gt--update-at-point'.  SUMMARIES are positions
+of summary directive lines, rebuilt (without copying notes again
+first) once the lists are done; in the background they wait for the
+batch."
   (let ((pattern (concat "^[[:space:]]*"
                          (regexp-quote vidiot-gt-directive)
                          ":")))
     (if (vidiot-gt--async-p)
-        (let ((batch (make-symbol "vidiot-gt-batch")))
+        (let ((batch (make-symbol "vidiot-gt-batch"))
+              (end-marker (copy-marker end)))
           (save-excursion
-            (goto-char (point-min))
-            (while (re-search-forward pattern nil t)
+            (goto-char beg)
+            (while (re-search-forward pattern end-marker t)
               (beginning-of-line)
               (condition-case err
                   (vidiot-gt--start-update full batch)
                 (user-error (message "%s" (error-message-string err))))
-              (forward-line 1)))
+              (forward-line 1))
+            (mapc (lambda (pos)
+                    (goto-char pos)
+                    (vidiot-gt--wait-summary batch))
+                  summaries))
+          (set-marker end-marker nil)
           (vidiot-gt--batch-advance (current-buffer) batch))
+      (let ((markers (mapcar #'copy-marker summaries))
+            (end-marker (copy-marker end)))
+        (save-excursion
+          (goto-char beg)
+          (let ((count 0))
+            (while (re-search-forward pattern end-marker t)
+              (beginning-of-line)
+              (when (vidiot-gt--update-at-point full)
+                (setq count (1+ count)))
+              ;; Move past this directive to avoid re-processing
+              (forward-line 1))
+            (mapc (lambda (marker)
+                    (goto-char marker)
+                    (vidiot-gt--rebuild-summary))
+                  markers)
+            (mapc (lambda (marker) (set-marker marker nil)) (cons end-marker markers))
+            (message "Updated %d playlist%s%s" count (if (= count 1) "" "s")
+                     (if markers
+                         (format ", rebuilt %d summar%s" (length markers)
+                                 (if (= (length markers) 1) "y" "ies"))
+                       ""))))))))
+
+;;; Summaries
+;;
+;; A summary is a directive whose table copies rows from the list
+;; tables in its scope (the buffer, or its org subtree), newest first,
+;; each row's first cell a `vidiot-gt:' link back to its list.  Notes
+;; written in the summary are copied to the list row when that row has
+;; none; a note that cannot be copied keeps its summary row, marked
+;; with `vidiot-gt--warning-mark'.
+
+(defconst vidiot-gt--warning-mark "⚠"
+  "What starts the first cell of a summary row whose notes are not in a list.")
+
+(defun vidiot-gt--summary-regexp ()
+  "Return the regexp matching a summary line; group 1 is its body."
+  (concat "^[[:space:]]*" (regexp-quote vidiot-gt-summary-directive) ":\\(.*\\)$"))
+
+(defun vidiot-gt--directive-positions (regexp beg end)
+  "Return the start of each line matching REGEXP between BEG and END."
+  (save-excursion
+    (goto-char beg)
+    (cl-loop while (re-search-forward regexp end t)
+             collect (line-beginning-position)
+             do (forward-line 1))))
+
+(defun vidiot-gt--summary-plan ()
+  "Return the parameters of the summary on this line, as an alist.
+Signal `user-error' when the line holds anything else."
+  (save-excursion
+    (beginning-of-line)
+    (unless (looking-at (vidiot-gt--summary-regexp))
+      (user-error "Point is not on a %s line" vidiot-gt-summary-directive))
+    (let ((parsed (vidiot-gt--parse-summary-args (match-string 1))))
+      (unless (car parsed)
+        (user-error "%s: unrecognized text %S; expected %s"
+                    vidiot-gt-summary-directive (cadr parsed)
+                    (mapconcat (lambda (spec) (format ":%s=..." (car spec)))
+                               vidiot-gt--summary-param-specs " / ")))
+      (cadr parsed))))
+
+(defun vidiot-gt--summary-scope (params)
+  "Return (BEG . END), the part of the buffer read by a summary with PARAMS.
+That is the org subtree of the heading the summary is under, for
+`:scope=subtree' when there is one, and the whole buffer otherwise."
+  (if (and (eq (cdr (assq 'scope params)) 'subtree)
+           (not (org-before-first-heading-p)))
       (save-excursion
-        (goto-char (point-min))
-        (let ((count 0))
-          (while (re-search-forward pattern nil t)
-            (beginning-of-line)
-            (when (vidiot-gt--update-at-point full)
-              (setq count (1+ count)))
-            ;; Move past this directive to avoid re-processing
-            (forward-line 1))
-          (message "Updated %d playlist%s" count (if (= count 1) "" "s")))))))
+        (org-back-to-heading t)
+        (cons (point) (progn (org-end-of-subtree t t) (point))))
+    (cons (point-min) (point-max))))
+
+(defun vidiot-gt--source-label (params)
+  "Return the name of the list at point, with directive PARAMS, in summaries.
+It is the list's `:name', or the heading it is under, or its channel
+or playlist."
+  (replace-regexp-in-string
+   "[][|]" " "
+   (or (cdr (assq 'name params))
+       (save-excursion
+         (unless (org-before-first-heading-p)
+           (org-back-to-heading t)
+           (substring-no-properties (org-get-heading t t t t))))
+       (let ((url (car (vidiot-gt--parse-directive-args
+                        (save-excursion
+                          (looking-at (vidiot-gt--directive-regexp))
+                          (match-string 1))))))
+         (or (vidiot-gt--extract-channel-handle url)
+             (concat "list=" (vidiot-gt--extract-playlist-id url)))))))
+
+(defun vidiot-gt--summary-sources (scope)
+  "Return the lists in SCOPE, a (BEG . END), in buffer order.
+Each is a plist of its LABEL, the START of its directive line, its
+table BOUNDS and its ROWS.  Malformed directives are skipped."
+  (delq nil
+        (mapcar (lambda (pos)
+                  (save-excursion
+                    (goto-char pos)
+                    (looking-at (vidiot-gt--directive-regexp))
+                    (let ((parsed (vidiot-gt--parse-directive-args
+                                   (string-trim (match-string 1)))))
+                      (when (car parsed)
+                        (let ((table (vidiot-gt--table-at-directive)))
+                          (list :label (vidiot-gt--source-label (cadr parsed))
+                                :start pos
+                                :bounds (car table)
+                                :rows (cdr table)))))))
+                (vidiot-gt--directive-positions
+                 (vidiot-gt--directive-regexp) (car scope) (cdr scope)))))
+
+(defun vidiot-gt--row-notes (row)
+  "Return ROW's two notes as a list."
+  (list (or (cdr (assoc 'note1 row)) "") (or (cdr (assoc 'note2 row)) "")))
+
+(defun vidiot-gt--with-notes (row notes)
+  "Return ROW with its two notes replaced by NOTES."
+  (mapcar (lambda (cell)
+            (pcase (car cell)
+              ('note1 (cons 'note1 (nth 0 notes)))
+              ('note2 (cons 'note2 (nth 1 notes)))
+              (_ (cons (car cell) (cdr cell)))))
+          row))
+
+(defun vidiot-gt--with-source-cell (row cell)
+  "Return ROW with CELL as its first cell."
+  (mapcar (lambda (c)
+            (if (eq (car c) 'index)
+                (cons 'index cell)
+              (cons (car c) (cdr c))))
+          row))
+
+(defun vidiot-gt--source-row (id sources)
+  "Return (SOURCE . ROW), the first row of SOURCES with video ID, or nil."
+  (seq-some (lambda (source)
+              (let ((row (seq-find (lambda (r) (equal (cdr (assoc 'video-id r)) id))
+                                   (plist-get source :rows))))
+                (when row (cons source row))))
+            sources))
+
+(defun vidiot-gt--note-status (row sources)
+  "Return how the notes of summary ROW stand against its list in SOURCES.
+`copy' when the list row has no notes, `same' when it has the same,
+`conflict' when it has others, `orphan' when no list has the video."
+  (let ((found (vidiot-gt--source-row (cdr (assoc 'video-id row)) sources)))
+    (cond
+     ((null found) 'orphan)
+     ((equal (vidiot-gt--row-notes (cdr found)) (vidiot-gt--row-notes row)) 'same)
+     ((equal (vidiot-gt--row-notes (cdr found)) '("" "")) 'copy)
+     (t 'conflict))))
+
+(defun vidiot-gt--summary-push-notes ()
+  "Copy the notes of the summary on this line to lists with none.
+Return the summary's annotated rows paired with their status (see
+`vidiot-gt--note-status'), as it was before copying."
+  (save-excursion
+    (beginning-of-line)
+    (let* ((params (vidiot-gt--summary-plan))
+           (scope (vidiot-gt--summary-scope params))
+           (sources (vidiot-gt--summary-sources scope))
+           (noted (seq-filter #'vidiot-gt--row-annotated-p
+                              (cdr (vidiot-gt--table-at-directive))))
+           (statuses (mapcar (lambda (row) (cons row (vidiot-gt--note-status row sources)))
+                             noted))
+           (copies (mapcar (lambda (pair)
+                             (cons (cdr (assoc 'video-id (car pair)))
+                                   (vidiot-gt--row-notes (car pair))))
+                           (seq-filter (lambda (pair) (eq (cdr pair) 'copy)) statuses))))
+      ;; Write the lists from the last up, so earlier positions hold.
+      (mapc (lambda (source)
+              (let ((rows (plist-get source :rows)))
+                (when (seq-some (lambda (r) (assoc (cdr (assoc 'video-id r)) copies)) rows)
+                  (goto-char (plist-get source :start))
+                  (vidiot-gt--replace-table
+                   (plist-get source :bounds)
+                   (vidiot-gt--aligned-table
+                    (mapcar (lambda (r)
+                              (let ((copy (assoc (cdr (assoc 'video-id r)) copies)))
+                                (if copy (vidiot-gt--with-notes r (cdr copy)) r)))
+                            rows))))))
+            (reverse sources))
+      statuses)))
+
+(defun vidiot-gt--row-date-key (row)
+  "Return the key of ROW for sorting by date, with unknown dates last."
+  (let ((date (cdr (assoc 'published row))))
+    (if (and date (string-match-p "\\`[0-9]\\{4\\}-[0-9]\\{2\\}-[0-9]\\{2\\}\\'" date))
+        date
+      "")))
+
+(defun vidiot-gt--newest-first (rows)
+  "Return ROWS sorted by date, newest first; same-date rows keep their order."
+  (sort (copy-sequence rows)
+        (lambda (a b) (string< (vidiot-gt--row-date-key b) (vidiot-gt--row-date-key a)))))
+
+(defun vidiot-gt--source-link (id label)
+  "Return the first cell of a summary row for video ID from list LABEL."
+  (format "[[vidiot-gt:%s][%s]]" id label))
+
+(defun vidiot-gt--summary-rows (params sources statuses)
+  "Return the rows of a summary with PARAMS over SOURCES.
+STATUSES are the summary's annotated rows with their note status, as
+`vidiot-gt--summary-push-notes' returns them: rows whose notes are not
+in a list (`conflict', `orphan') are kept, marked."
+  (let* ((copies (cdr (seq-reduce
+                       (lambda (acc source)
+                         (seq-reduce
+                          (lambda (acc row)
+                            (let ((id (cdr (assoc 'video-id row))))
+                              (if (member id (car acc))
+                                  acc
+                                (cons (cons id (car acc))
+                                      (cons (vidiot-gt--with-source-cell
+                                             row (vidiot-gt--source-link
+                                                  id (plist-get source :label)))
+                                            (cdr acc))))))
+                          (plist-get source :rows) acc))
+                       sources (cons nil nil))))
+         (selected (seq-filter (lambda (row)
+                                 (vidiot-gt--row-keep-p
+                                  row
+                                  (or (cdr (assq 'min-length params)) 0)
+                                  (cdr (assq 'since params))
+                                  (cdr (assq 'match params))))
+                               (vidiot-gt--newest-first (nreverse copies))))
+         (newest (cdr (assq 'newest params)))
+         (chosen (if newest (seq-take selected newest) selected))
+         (marked (mapcar (lambda (pair)
+                           (let ((row (car pair)))
+                             (vidiot-gt--with-source-cell
+                              row (concat vidiot-gt--warning-mark " "
+                                          (string-trim
+                                           (string-remove-prefix
+                                            vidiot-gt--warning-mark
+                                            (cdr (assoc 'index row))))))))
+                         (seq-filter (lambda (pair) (memq (cdr pair) '(conflict orphan)))
+                                     statuses)))
+         (marked-ids (mapcar (lambda (row) (cdr (assoc 'video-id row))) marked)))
+    (vidiot-gt--newest-first
+     (append (seq-remove (lambda (row) (member (cdr (assoc 'video-id row)) marked-ids))
+                         chosen)
+             marked))))
+
+(defun vidiot-gt--rebuild-summary ()
+  "Rebuild the summary on this line from its lists, copying notes first.
+The whole rebuild, notes copied to lists included, is one undo step."
+  (save-excursion
+    (beginning-of-line)
+    (let ((start (point-marker)))
+      (with-undo-amalgamate
+        (let* ((statuses (vidiot-gt--summary-push-notes))
+               (params (progn (goto-char start) (vidiot-gt--summary-plan)))
+               (sources (vidiot-gt--summary-sources (vidiot-gt--summary-scope params)))
+               (rows (vidiot-gt--summary-rows params sources statuses))
+               (warned (seq-filter (lambda (pair) (memq (cdr pair) '(conflict orphan)))
+                                   statuses)))
+          (goto-char start)
+          (vidiot-gt--replace-table (car (vidiot-gt--table-at-directive))
+                                    (if rows (vidiot-gt--aligned-table rows) ""))
+          (message "vidiot-gt: summary of %d row%s%s"
+                   (length rows) (if (= (length rows) 1) "" "s")
+                   (if warned
+                       (concat "; kept with a warning: "
+                               (mapconcat (lambda (pair)
+                                            (format "%s (%s)"
+                                                    (cdr (assoc 'video-id (car pair)))
+                                                    (if (eq (cdr pair) 'conflict)
+                                                        "the list has another note"
+                                                      "in no list")))
+                                          warned ", "))
+                     ""))))
+      (set-marker start nil)
+      t)))
+
+(defun vidiot-gt--update-summary (full)
+  "Rebuild the summary on this line; with FULL, refresh its lists first.
+The notes are copied to the lists before they are refreshed, so a
+noted video the refresh no longer fetches is kept by its list."
+  (let ((params (vidiot-gt--summary-plan)))
+    (if (not full)
+        (vidiot-gt--rebuild-summary)
+      (vidiot-gt--summary-push-notes)
+      (let ((scope (vidiot-gt--summary-scope params)))
+        (vidiot-gt--update-lists (car scope) (cdr scope) nil
+                                 (list (line-beginning-position)))))))
+
+(defun vidiot-gt--wait-summary (batch)
+  "Mark the summary on this line to be rebuilt when BATCH is done."
+  (let ((ov (make-overlay (line-beginning-position) (line-end-position) nil t nil)))
+    (overlay-put ov 'vidiot-gt-job t)
+    (overlay-put ov 'vidiot-gt-summary t)
+    (overlay-put ov 'vidiot-gt-batch batch)
+    (overlay-put ov 'vidiot-gt-state 'waiting)
+    (overlay-put ov 'after-string
+                 (propertize "  [vidiot-gt: waiting for its lists...]" 'face 'shadow))
+    ov))
+
+(defun vidiot-gt--rebuild-waiting-summary (ov)
+  "Rebuild the summary of the waiting job OV; return non-nil when rebuilt."
+  (when (overlay-buffer ov)
+    (with-current-buffer (overlay-buffer ov)
+      (save-excursion
+        (goto-char (overlay-start ov))
+        (beginning-of-line)
+        (when (looking-at (vidiot-gt--summary-regexp))
+          (condition-case err
+              (vidiot-gt--rebuild-summary)
+            (error (message "vidiot-gt: summary not rebuilt: %s"
+                            (error-message-string err))
+                   nil)))))))
+
+(defun vidiot-gt--follow-link (id &optional _arg)
+  "Go to the list row of video ID: the target of a `vidiot-gt:' link."
+  (let ((target (seq-some
+                 (lambda (source)
+                   (when (and (plist-get source :bounds)
+                              (seq-find (lambda (r) (equal (cdr (assoc 'video-id r)) id))
+                                        (plist-get source :rows)))
+                     (save-excursion
+                       (goto-char (car (plist-get source :bounds)))
+                       (re-search-forward (format "v=%s\\]" (regexp-quote id))
+                                          (cdr (plist-get source :bounds)))
+                       (line-beginning-position))))
+                 (vidiot-gt--summary-sources (cons (point-min) (point-max))))))
+    (unless target
+      (user-error "vidiot-gt: No list in this buffer has video %s" id))
+    (goto-char target)
+    (when (derived-mode-p 'org-mode)
+      (org-reveal))))
+
+(org-link-set-parameters "vidiot-gt" :follow #'vidiot-gt--follow-link)
+
+;;;###autoload
+(defun vidiot-gt-jump-to-source ()
+  "Go from the summary row at point to the same video's row in its list.
+The mark is set where point was, so \[pop-to-mark-command] returns."
+  (interactive)
+  (let ((row (vidiot-gt--parse-table-row
+              (buffer-substring-no-properties (line-beginning-position)
+                                              (line-end-position)))))
+    (unless (and row (cdr (assoc 'video-id row)))
+      (user-error "vidiot-gt: Point is not on a table row with a video"))
+    (push-mark)
+    (vidiot-gt--follow-link (cdr (assoc 'video-id row)))))
 
 ;;; Subtitle (WebVTT) Functions
 
