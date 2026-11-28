@@ -535,7 +535,7 @@ even if a matching directive exists further up in the buffer."
                            (let ((line (buffer-substring-no-properties
                                         (line-beginning-position)
                                         (line-end-position))))
-                             (when-let ((r (vidiot-gt--parse-table-row line)))
+                             (when-let* ((r (vidiot-gt--parse-table-row line)))
                                (push r acc)))
                            (forward-line 1))
                          (nreverse acc)))))
@@ -658,7 +658,7 @@ signals a `user-error'."
         (let ((line (buffer-substring-no-properties
                      (line-beginning-position)
                      (line-end-position))))
-          (when-let ((r (vidiot-gt--parse-table-row line)))
+          (when-let* ((r (vidiot-gt--parse-table-row line)))
             (push r acc)))
         (forward-line 1))
       (nreverse acc))))
