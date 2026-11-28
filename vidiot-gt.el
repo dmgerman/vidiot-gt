@@ -1,4 +1,4 @@
-;;; youtube-gt.el --- Update YouTube playlist tables in org-mode -*- lexical-binding: t; -*-
+;;; vidiot-gt.el --- Update YouTube playlist tables in org-mode -*- lexical-binding: t; -*-
 
 ;; Copyright (C) 2025, 2026 Daniel M. German <dmg@turingmachine.org>
 
@@ -6,7 +6,7 @@
 ;; Maintainer: Daniel M. German <dmg@turingmachine.org>
 ;; Assisted-by: Claude:claude-opus-4-7
 ;; Keywords: multimedia, hypermedia, tools
-;; URL: https://github.com/dmgerman/youtube-gt
+;; URL: https://github.com/dmgerman/vidiot-gt
 ;; Version: 1.0.0
 ;; Package-Requires: ((emacs "30.1"))
 
@@ -28,13 +28,13 @@
 ;;; Commentary:
 
 ;; This package provides functionality to scan org-mode files for
-;; #+YOUTUBE-GT_LIST: directives and generate/update tables with
+;; #+VIDIOT-GT_LIST: directives and generate/update tables with
 ;; playlist video information using the YouTube Data API v3.
 ;;
 ;; Usage:
-;;   1. Set your YouTube API key: M-x customize-variable youtube-gt-api-key
-;;   2. Add #+YOUTUBE-GT_LIST: <playlist-url> to your org file
-;;   3. Run M-x youtube-gt-update-all
+;;   1. Set your YouTube API key: M-x customize-variable vidiot-gt-api-key
+;;   2. Add #+VIDIOT-GT_LIST: <playlist-url> to your org file
+;;   3. Run M-x vidiot-gt-update-all
 ;;
 ;; The generated table includes:
 ;;   - Video index (0-based)
@@ -45,8 +45,8 @@
 ;;   - Video title
 ;;
 ;; It also cleans up YouTube subtitle (WebVTT) files:
-;; `youtube-gt-strip-vtt-tags' removes the word-timing and span tags,
-;; and `youtube-gt-dedup-vtt-lines' removes the lines automatic
+;; `vidiot-gt-strip-vtt-tags' removes the word-timing and span tags,
+;; and `vidiot-gt-dedup-vtt-lines' removes the lines automatic
 ;; captions repeat from cue to cue.
 
 ;;; Code:
@@ -62,58 +62,58 @@
 
 ;;; Customization
 
-(defgroup youtube-gt nil
+(defgroup vidiot-gt nil
   "YouTube playlist integration for `org-mode'."
   :group 'multimedia
-  :prefix "youtube-gt-")
+  :prefix "vidiot-gt-")
 
-(defcustom youtube-gt-api-key nil
+(defcustom vidiot-gt-api-key nil
   "YouTube Data API v3 key.
 
 Ignored if authinfo has a valid key.  Only define it if you do not
-use authinfo; see `youtube-gt--get-api-key'.
+use authinfo; see `vidiot-gt--get-api-key'.
 
 Get one from https://console.developers.google.com/"
   :type '(choice (const :tag "Not set" nil)
                  (string :tag "API Key"))
-  :group 'youtube-gt)
+  :group 'vidiot-gt)
 
-(defcustom youtube-gt-max-results 50
+(defcustom vidiot-gt-max-results 50
   "Maximum number of results to fetch per API request."
   :type 'integer
-  :group 'youtube-gt)
+  :group 'vidiot-gt)
 
-(defcustom youtube-gt-host-key "youtube.com"
+(defcustom vidiot-gt-host-key "youtube.com"
   "Host name used to find the API key in the authinfo file."
   :type 'string
-  :group 'youtube-gt)
+  :group 'vidiot-gt)
 
-(defcustom youtube-gt-user-name "dmg"
+(defcustom vidiot-gt-user-name "dmg"
   "User name used to find the YouTube API key in the authinfo file."
   :type 'string
-  :group 'youtube-gt)
+  :group 'vidiot-gt)
 
-(defcustom youtube-gt-directive "#+YOUTUBE-GT_LIST"
+(defcustom vidiot-gt-directive "#+VIDIOT-GT_LIST"
   "Org-mode directive used to mark playlist/channel URLs for updating.
 The directive should be followed by a colon and URL in org files."
   :type 'string
-  :group 'youtube-gt)
+  :group 'vidiot-gt)
 
 ;;; Authentication
 
-(defun youtube-gt--get-api-key ()
+(defun vidiot-gt--get-api-key ()
   "Get YouTube API key from authinfo or custom variable.
 Checks auth-source first (machine: youtube.com, login: <username>),
-then falls back to `youtube-gt-api-key'."
-  (or (when-let* ((auth (car (auth-source-search :host youtube-gt-host-key
-                                                 :user youtube-gt-user-name
+then falls back to `vidiot-gt-api-key'."
+  (or (when-let* ((auth (car (auth-source-search :host vidiot-gt-host-key
+                                                 :user vidiot-gt-user-name
                                                    :require '(:secret)
                                                    :max 1)))
                   (secret (plist-get auth :secret)))
         (if (functionp secret)
             (funcall secret)
           secret))
-      youtube-gt-api-key))
+      vidiot-gt-api-key))
 
 ;;; Data Structures
 
@@ -136,7 +136,7 @@ then falls back to `youtube-gt-api-key'."
 
 ;;; Utility Functions
 
-(defun youtube-gt--extract-playlist-id (url)
+(defun vidiot-gt--extract-playlist-id (url)
   "Extract playlist ID from URL.
 Match the `list=' query parameter and stop at the first non-ID
 character; YouTube playlist IDs are limited to letters, digits,
@@ -144,7 +144,7 @@ underscore, and dash.  Return nil when no ID is present."
   (when (string-match "list=\\([A-Za-z0-9_-]+\\)" url)
     (match-string 1 url)))
 
-(defun youtube-gt--extract-channel-handle (url)
+(defun vidiot-gt--extract-channel-handle (url)
   "Extract the @handle from a channel URL.
 Match `youtube.com/@' and stop at any character not permitted in a
 YouTube handle (letters, digits, underscore, dash, dot).  Return
@@ -152,12 +152,12 @@ the handle with its leading `@', or nil when URL is not a channel URL."
   (when (string-match "youtube\\.com/@\\([A-Za-z0-9_.-]+\\)" url)
     (concat "@" (substring-no-properties (match-string 1 url)))))
 
-(defun youtube-gt--extract-video-id (url)
+(defun vidiot-gt--extract-video-id (url)
   "Extract video ID from YouTube URL."
   (when (string-match "watch\\?v=\\([^&]+\\)" url)
     (match-string 1 url)))
 
-(defun youtube-gt--iso8601-to-seconds (iso8601-duration)
+(defun vidiot-gt--iso8601-to-seconds (iso8601-duration)
   "Parse ISO8601-DURATION (e.g., PT1H2M3S) into total seconds.
 Return nil when ISO8601-DURATION is nil or unparseable."
   (when (and iso8601-duration
@@ -172,10 +172,10 @@ Return nil when ISO8601-DURATION is nil or unparseable."
                  (string-to-number (match-string 3 iso8601-duration)) 0)))
       (+ (* 3600 h) (* 60 m) s))))
 
-(defun youtube-gt--format-duration (iso8601-duration)
+(defun vidiot-gt--format-duration (iso8601-duration)
   "Convert ISO8601-DURATION (e.g., PT1H2M3S) to HH:MM:SS format.
 Return \"N/A\" if ISO8601-DURATION is nil or invalid."
-  (let ((total (youtube-gt--iso8601-to-seconds iso8601-duration)))
+  (let ((total (vidiot-gt--iso8601-to-seconds iso8601-duration)))
     (if (not total)
         "N/A"
       (let ((hours (/ total 3600))
@@ -185,11 +185,11 @@ Return \"N/A\" if ISO8601-DURATION is nil or invalid."
             (format "%d:%02d:%02d" hours minutes seconds)
           (format "%d:%02d" minutes seconds))))))
 
-(defun youtube-gt--video-duration-seconds (video)
+(defun vidiot-gt--video-duration-seconds (video)
   "Return VIDEO's duration in seconds, or nil when unknown."
-  (youtube-gt--iso8601-to-seconds (cdr (assoc 'duration video))))
+  (vidiot-gt--iso8601-to-seconds (cdr (assoc 'duration video))))
 
-(defun youtube-gt--video-keep-p (video min-length since match)
+(defun vidiot-gt--video-keep-p (video min-length since match)
   "Return non-nil when VIDEO passes every active filter.
 
 MIN-LENGTH is 0 (no filter) or a duration in minutes; a video is
@@ -201,7 +201,7 @@ matches, case-insensitively.
 A video whose duration or publication date is unknown fails the
 corresponding filter rather than being kept on a guess."
   (and (or (zerop min-length)
-           (let ((secs (youtube-gt--video-duration-seconds video)))
+           (let ((secs (vidiot-gt--video-duration-seconds video)))
              (and secs (>= secs (* 60 min-length)))))
        (or (null since)
            (let ((published (cdr (assoc 'published video))))
@@ -215,7 +215,7 @@ corresponding filter rather than being kept on a guess."
            (let ((case-fold-search t))
              (string-match-p match (or (cdr (assoc 'title video)) ""))))))
 
-(defun youtube-gt--format-date (iso8601-date)
+(defun vidiot-gt--format-date (iso8601-date)
   "Extract and format the date from ISO8601-DATE to YYYY-MM-DD.
 Return \"N/A\" if ISO8601-DATE is nil or invalid."
   (if (and iso8601-date
@@ -223,13 +223,13 @@ Return \"N/A\" if ISO8601-DATE is nil or invalid."
       (match-string 1 iso8601-date)
     "N/A"))
 
-(defun youtube-gt--make-video-url (video-id)
+(defun vidiot-gt--make-video-url (video-id)
   "Construct YouTube video URL from VIDEO-ID."
   (format "https://www.youtube.com/watch?v=%s" video-id))
 
 ;;; YouTube API Functions
 
-(defun youtube-gt--api-url (endpoint params)
+(defun vidiot-gt--api-url (endpoint params)
   "Construct YouTube API URL for ENDPOINT with PARAMS."
   (let ((base-url (format "https://www.googleapis.com/youtube/v3/%s" endpoint))
         (param-string (mapconcat
@@ -241,7 +241,7 @@ Return \"N/A\" if ISO8601-DATE is nil or invalid."
                        "&")))
     (concat base-url "?" param-string)))
 
-(defun youtube-gt--fetch-json (url)
+(defun vidiot-gt--fetch-json (url)
   "Fetch and parse JSON from URL synchronously.
 Returns parsed JSON or signals error."
   (let ((url-request-method "GET")
@@ -264,45 +264,45 @@ Returns parsed JSON or signals error."
             (error "YouTube API error: %s" message)))
         response))))
 
-(defun youtube-gt--fetch-playlist-items (playlist-id &optional page-token)
+(defun vidiot-gt--fetch-playlist-items (playlist-id &optional page-token)
   "Fetch playlist items for PLAYLIST-ID.
 Optional PAGE-TOKEN for pagination."
-  (let ((api-key (youtube-gt--get-api-key)))
+  (let ((api-key (vidiot-gt--get-api-key)))
     (unless api-key
-      (error "YouTube API key not set.  Use M-x customize-variable youtube-gt-api-key or add to authinfo"))
+      (error "YouTube API key not set.  Use M-x customize-variable vidiot-gt-api-key or add to authinfo"))
     (let* ((params `(("part" . "snippet,contentDetails")
                      ("playlistId" . ,playlist-id)
-                     ("maxResults" . ,(number-to-string youtube-gt-max-results))
+                     ("maxResults" . ,(number-to-string vidiot-gt-max-results))
                      ("key" . ,api-key)))
            (params (if page-token
                        (cons `("pageToken" . ,page-token) params)
                      params))
-           (url (youtube-gt--api-url "playlistItems" params)))
-      (youtube-gt--fetch-json url))))
+           (url (vidiot-gt--api-url "playlistItems" params)))
+      (vidiot-gt--fetch-json url))))
 
-(defun youtube-gt--fetch-video-details (video-ids)
+(defun vidiot-gt--fetch-video-details (video-ids)
   "Fetch video details (duration) for VIDEO-IDS list."
-  (let ((api-key (youtube-gt--get-api-key)))
+  (let ((api-key (vidiot-gt--get-api-key)))
     (unless api-key
       (error "YouTube API key not set"))
     (let* ((ids-string (mapconcat #'identity video-ids ","))
            (params `(("part" . "contentDetails")
                      ("id" . ,ids-string)
                      ("key" . ,api-key)))
-           (url (youtube-gt--api-url "videos" params)))
-      (youtube-gt--fetch-json url))))
+           (url (vidiot-gt--api-url "videos" params)))
+      (vidiot-gt--fetch-json url))))
 
-(defun youtube-gt--fetch-uploads-playlist-id (handle)
+(defun vidiot-gt--fetch-uploads-playlist-id (handle)
   "Fetch the uploads playlist ID for a channel HANDLE.
 HANDLE should be in the format @username."
-  (let ((api-key (youtube-gt--get-api-key)))
+  (let ((api-key (vidiot-gt--get-api-key)))
     (unless api-key
       (error "YouTube API key not set"))
     (let* ((params `(("part" . "contentDetails")
                      ("forHandle" . ,handle)
                      ("key" . ,api-key)))
-           (url (youtube-gt--api-url "channels" params))
-           (response (youtube-gt--fetch-json url))
+           (url (vidiot-gt--api-url "channels" params))
+           (response (vidiot-gt--fetch-json url))
            (items (cdr (assoc 'items response))))
       (unless items
         (error "Channel not found: %s" handle))
@@ -314,7 +314,7 @@ HANDLE should be in the format @username."
           (error "Could not find uploads playlist for channel: %s" handle))
         uploads))))
 
-(defun youtube-gt--parse-video-from-item (item duration-alist)
+(defun vidiot-gt--parse-video-from-item (item duration-alist)
   "Parse a video alist from playlist ITEM and DURATION-ALIST."
   (let* ((snippet (cdr (assoc 'snippet item)))
          (content-details (cdr (assoc 'contentDetails item)))
@@ -334,10 +334,10 @@ HANDLE should be in the format @username."
     `((id . ,video-id)
       (title . ,title)
       (duration . ,duration)
-      (published . ,(youtube-gt--format-date published))
-      (url . ,(youtube-gt--make-video-url video-id)))))
+      (published . ,(vidiot-gt--format-date published))
+      (url . ,(vidiot-gt--make-video-url video-id)))))
 
-(defun youtube-gt--chunk-list (list size)
+(defun vidiot-gt--chunk-list (list size)
   "Split LIST into chunks of SIZE elements."
   (let ((result '()))
     (while list
@@ -345,16 +345,16 @@ HANDLE should be in the format @username."
       (setq list (nthcdr size list)))
     (nreverse result)))
 
-(defun youtube-gt--item-video-id (item)
+(defun vidiot-gt--item-video-id (item)
   "Return the video ID carried by playlist ITEM."
   (cdr (assoc 'videoId (cdr (assoc 'contentDetails item)))))
 
-(defun youtube-gt--fetch-durations (video-ids)
+(defun vidiot-gt--fetch-durations (video-ids)
   "Return an alist mapping each of VIDEO-IDS (as a symbol) to its duration.
 Requests are split into batches of 50, the API's per-call limit."
   (apply #'append
          (mapcar (lambda (chunk)
-                   (let* ((response (youtube-gt--fetch-video-details chunk))
+                   (let* ((response (vidiot-gt--fetch-video-details chunk))
                           (items (cdr (assoc 'items response))))
                      (mapcar (lambda (item)
                                (let* ((id (cdr (assoc 'id item)))
@@ -362,19 +362,19 @@ Requests are split into batches of 50, the API's per-call limit."
                                       (duration (cdr (assoc 'duration content))))
                                  (cons (intern id) duration)))
                              items)))
-                 (youtube-gt--chunk-list video-ids 50))))
+                 (vidiot-gt--chunk-list video-ids 50))))
 
-(defun youtube-gt--videos-from-items (items)
+(defun vidiot-gt--videos-from-items (items)
   "Parse one page of playlist ITEMS into video alists.
 Durations for the whole page are fetched in a single request."
   (let ((duration-alist (when items
-                          (youtube-gt--fetch-durations
-                           (mapcar #'youtube-gt--item-video-id items)))))
+                          (vidiot-gt--fetch-durations
+                           (mapcar #'vidiot-gt--item-video-id items)))))
     (mapcar (lambda (item)
-              (youtube-gt--parse-video-from-item item duration-alist))
+              (vidiot-gt--parse-video-from-item item duration-alist))
             items)))
 
-(defun youtube-gt--fetch-all-videos (playlist-id &optional keep-p limit stop-page-p)
+(defun vidiot-gt--fetch-all-videos (playlist-id &optional keep-p limit stop-page-p)
   "Fetch videos from PLAYLIST-ID, handling pagination.
 Return (TOTAL . VIDEOS), where VIDEOS is a list of video alists
 ordered oldest to newest, and TOTAL is the number of videos in the
@@ -400,18 +400,18 @@ otherwise TOTAL is the total the API reports."
         (complete nil)
         (done nil))
     (while (not done)
-      (let* ((response (youtube-gt--fetch-playlist-items playlist-id page-token))
+      (let* ((response (vidiot-gt--fetch-playlist-items playlist-id page-token))
              (items (cdr (assoc 'items response)))
              (next-page-token (cdr (assoc 'nextPageToken response)))
              ;; Deduplicate by video-id, keeping the first occurrence.
              (unique (cl-remove-if (lambda (item)
-                                     (let ((id (youtube-gt--item-video-id item)))
+                                     (let ((id (vidiot-gt--item-video-id item)))
                                        (if (gethash id seen-ids)
                                            t
                                          (puthash id t seen-ids)
                                          nil)))
                                    items))
-             (videos (youtube-gt--videos-from-items unique)))
+             (videos (vidiot-gt--videos-from-items unique)))
         (unless reported-total
           (setq reported-total (cdr (assoc 'totalResults
                                            (cdr (assoc 'pageInfo response))))))
@@ -436,7 +436,7 @@ otherwise TOTAL is the total the API reports."
 
 ;;; Table Parsing Functions
 
-(defun youtube-gt--find-table-after-point ()
+(defun vidiot-gt--find-table-after-point ()
   "Find the org table belonging to the directive just above point.
 Return its (START . END) positions, or nil when the directive has no
 table yet.
@@ -460,7 +460,7 @@ down the file and delete it."
           (forward-line 1))
         (cons start (point))))))
 
-(defun youtube-gt--parse-table-row (row-string)
+(defun vidiot-gt--parse-table-row (row-string)
   "Parse an org table ROW-STRING into a table row alist.
 Returns nil if row is a separator."
   (when (and row-string
@@ -487,7 +487,7 @@ Returns nil if row is a separator."
             (video-id . ,video-id)
             (title . ,title)))))))
 
-(defun youtube-gt--parse-table (start end)
+(defun vidiot-gt--parse-table (start end)
   "Parse org table between START and END positions.
 Returns list of table row alists."
   (save-excursion
@@ -497,7 +497,7 @@ Returns list of table row alists."
         (let* ((line (buffer-substring-no-properties
                       (line-beginning-position)
                       (line-end-position)))
-               (row (youtube-gt--parse-table-row line)))
+               (row (vidiot-gt--parse-table-row line)))
           (when row
             (push row rows)))
         (forward-line 1))
@@ -505,12 +505,12 @@ Returns list of table row alists."
 
 ;;; Table Generation Functions
 
-(defun youtube-gt--video-to-row (index video)
+(defun vidiot-gt--video-to-row (index video)
   "Convert VIDEO alist to table row alist with INDEX."
   (list (cons 'index (number-to-string index))
         (cons 'note1 (copy-sequence ""))
         (cons 'note2 (copy-sequence ""))
-        (cons 'duration (youtube-gt--format-duration (cdr (assoc 'duration video))))
+        (cons 'duration (vidiot-gt--format-duration (cdr (assoc 'duration video))))
         (cons 'published (cdr (assoc 'published video)))
         (cons 'url (format "[[%s][%s]]"
                            (cdr (assoc 'url video))
@@ -518,7 +518,7 @@ Returns list of table row alists."
         (cons 'video-id (cdr (assoc 'id video)))
         (cons 'title (cdr (assoc 'title video)))))
 
-(defun youtube-gt--row-to-string (row)
+(defun vidiot-gt--row-to-string (row)
   "Convert table ROW alist to org table row string."
   (format "| %-2s | %s | %s | %5s | %s | %s | %s |"
           (cdr (assoc 'index row))
@@ -529,7 +529,7 @@ Returns list of table row alists."
           (cdr (assoc 'url row))
           (cdr (assoc 'title row))))
 
-(defun youtube-gt--row-annotated-p (row)
+(defun vidiot-gt--row-annotated-p (row)
   "Return non-nil when ROW has a non-empty note1 or note2 field.
 Annotations are the user's signal that a row is worth keeping, with
 the index it already has, even after it falls out of the current
@@ -540,7 +540,7 @@ playlist)."
     (or (and n1 (not (string-empty-p n1)))
         (and n2 (not (string-empty-p n2))))))
 
-(defun youtube-gt--row-index-value (row)
+(defun vidiot-gt--row-index-value (row)
   "Return ROW's index as a number for sorting.
 Rows whose index is not numeric -- a legacy \"NA\", or a hand-edited
 cell -- sort last rather than ahead of position 0."
@@ -549,15 +549,15 @@ cell -- sort last rather than ahead of position 0."
         (string-to-number index)
       most-positive-fixnum)))
 
-(defun youtube-gt--sort-rows (rows)
+(defun vidiot-gt--sort-rows (rows)
   "Return ROWS ordered by their index.
 The sort is stable, so a preserved row and a fetched row that claim
 the same position keep the order they were merged in."
   (sort (copy-sequence rows)
-        (lambda (a b) (< (youtube-gt--row-index-value a)
-                         (youtube-gt--row-index-value b)))))
+        (lambda (a b) (< (vidiot-gt--row-index-value a)
+                         (vidiot-gt--row-index-value b)))))
 
-(defun youtube-gt--merge-rows (old-rows new-rows)
+(defun vidiot-gt--merge-rows (old-rows new-rows)
   "Merge OLD-ROWS with NEW-ROWS, preserving manual notes.
 
 Every NEW-ROWS entry appears in the result with its notes merged in
@@ -568,7 +568,7 @@ An OLD-ROWS entry that has no counterpart in NEW-ROWS -- because it
 was filtered out by a directive parameter or removed from the
 playlist -- is kept in the result, keeping the index it already
 carried, ONLY when it carries an annotation (see
-`youtube-gt--row-annotated-p').  Unannotated old rows that are no
+`vidiot-gt--row-annotated-p').  Unannotated old rows that are no
 longer fetched are dropped, so tightening a filter removes rows from
 the table instead of accumulating them.
 
@@ -600,18 +600,18 @@ fetched ones instead of after all of them."
       (let* ((video-id (car old-pair))
              (old-row (cdr old-pair)))
         (when (and (not (assoc video-id new-by-id))
-                   (youtube-gt--row-annotated-p old-row))
+                   (vidiot-gt--row-annotated-p old-row))
           (push old-row result))))
 
-    (youtube-gt--sort-rows (nreverse result))))
+    (vidiot-gt--sort-rows (nreverse result))))
 
-(defun youtube-gt--generate-table-string (rows)
+(defun vidiot-gt--generate-table-string (rows)
   "Generate org table string from ROWS list."
-  (mapconcat #'youtube-gt--row-to-string rows "\n"))
+  (mapconcat #'vidiot-gt--row-to-string rows "\n"))
 
 ;;; Update Functions
 
-(defconst youtube-gt--param-specs
+(defconst vidiot-gt--param-specs
   '(("offset"     . integer)
     ("newest"     . integer)
     ("min-length" . integer)
@@ -622,7 +622,7 @@ Each is written `:NAME=VALUE'; TYPE constrains the accepted VALUE
 and is one of `integer', `date' (YYYYMMDD or YYYY-MM-DD), or
 `regexp' (a bare token, or any text inside double quotes).")
 
-(defun youtube-gt--param-value-regexp (type)
+(defun vidiot-gt--param-value-regexp (type)
   "Return the regexp matching the value of a parameter of TYPE.
 The value is captured in group 1, except for the unquoted branch of
 a `regexp' parameter, which is captured in group 2."
@@ -631,7 +631,7 @@ a `regexp' parameter, which is captured in group 2."
     ('date "\\([0-9]\\{8\\}\\|[0-9]\\{4\\}-[0-9]\\{2\\}-[0-9]\\{2\\}\\)")
     ('regexp "\\(?:\"\\([^\"]*\\)\"\\|\\([^\"[:space:]]+\\)\\)")))
 
-(defun youtube-gt--normalize-date (string)
+(defun vidiot-gt--normalize-date (string)
   "Normalize STRING, a YYYYMMDD or YYYY-MM-DD date, to YYYY-MM-DD.
 Return nil when STRING does not denote a plausible calendar date."
   (let* ((digits (replace-regexp-in-string "-" "" string))
@@ -642,12 +642,12 @@ Return nil when STRING does not denote a plausible calendar date."
               (substring digits 4 6) "-"
               (substring digits 6 8)))))
 
-(defun youtube-gt--param-value (type raw)
+(defun vidiot-gt--param-value (type raw)
   "Convert RAW, the text captured for a parameter of TYPE, to its value.
 Return nil when RAW is not a valid value for TYPE."
   (pcase type
     ('integer (string-to-number raw))
-    ('date (youtube-gt--normalize-date raw))
+    ('date (vidiot-gt--normalize-date raw))
     ;; A syntactically invalid regexp makes `string-match-p' signal
     ;; `invalid-regexp'; catching that here keeps the failure at
     ;; directive-parse time.
@@ -655,7 +655,7 @@ Return nil when RAW is not a valid value for TYPE."
                  (progn (string-match-p raw "") raw)
                (invalid-regexp nil)))))
 
-(defun youtube-gt--strip-trailing-param (string)
+(defun vidiot-gt--strip-trailing-param (string)
   "Strip one trailing `:name=value' parameter from STRING.
 Return (REMAINDER NAME . VALUE) on success, the symbol `invalid' when
 a recognized name carries an out-of-range value (e.g. `:since=99999999'),
@@ -664,20 +664,20 @@ or nil when STRING does not end in a recognized parameter.
 Names are matched case-sensitively: `:Offset=5' is not a recognized
 parameter, and is refused rather than treated as `:offset=5'."
   (cl-loop with case-fold-search = nil ; `:Offset=5' is not `:offset=5'
-           for (name . type) in youtube-gt--param-specs
+           for (name . type) in vidiot-gt--param-specs
            for re = (concat "[[:space:]]*:" (regexp-quote name) "="
-                            (youtube-gt--param-value-regexp type) "\\'")
+                            (vidiot-gt--param-value-regexp type) "\\'")
            when (string-match re string)
            return (let* ((raw (or (match-string 1 string)
                                   (match-string 2 string)))
                          (start (match-beginning 0))
-                         (value (youtube-gt--param-value type raw)))
+                         (value (vidiot-gt--param-value type raw)))
                     (if (null value)
                         'invalid
                       (cons (substring string 0 start)
                             (cons (intern name) value))))))
 
-(defun youtube-gt--url-token-p (token)
+(defun vidiot-gt--url-token-p (token)
   "Return non-nil when TOKEN is a URL with no unconsumed text attached.
 
 TOKEN is what remains of a directive once every recognized parameter
@@ -695,10 +695,10 @@ playlist."
     (and (string-match-p "\\`\\S-+\\'" token)
          (not (string-match-p ":" without-scheme)))))
 
-(defun youtube-gt--parse-directive-args (line)
+(defun vidiot-gt--parse-directive-args (line)
   "Parse LINE (directive body after the colon) into (URL PARAMS).
 PARAMS is an alist of (SYMBOL . VALUE) for each recognized
-`:name=value' suffix in LINE; see `youtube-gt--param-specs'.
+`:name=value' suffix in LINE; see `vidiot-gt--param-specs'.
 
 Return (nil LEFTOVER) when LINE is malformed, where LEFTOVER is the
 text that could not be interpreted -- as the URL, or as a recognized
@@ -711,24 +711,24 @@ token all end up there."
         (bad nil)
         (done nil))
     (while (not (or bad done))
-      (let ((stripped (youtube-gt--strip-trailing-param rest)))
+      (let ((stripped (vidiot-gt--strip-trailing-param rest)))
         (cond
          ((eq stripped 'invalid) (setq bad t))
          ((null stripped) (setq done t))
          (t (setq rest (car stripped))
             (push (cdr stripped) params)))))
     (setq rest (string-trim rest))
-    (if (and (not bad) (youtube-gt--url-token-p rest))
+    (if (and (not bad) (vidiot-gt--url-token-p rest))
         (list rest params)
       (list nil rest))))
 
-(defun youtube-gt--uploads-playlist-p (playlist-id)
+(defun vidiot-gt--uploads-playlist-p (playlist-id)
   "Return non-nil when PLAYLIST-ID is a channel's uploads playlist.
 Those IDs are the channel ID with its leading `UC' replaced by `UU',
 and only they are guaranteed to be ordered newest-first."
   (string-prefix-p "UU" playlist-id))
 
-(defun youtube-gt--stop-page-function (playlist-id since)
+(defun vidiot-gt--stop-page-function (playlist-id since)
   "Return a page predicate that ends a `:since' fetch early, or nil.
 
 Pagination can stop once a whole page predates SINCE, but only when
@@ -736,7 +736,7 @@ PLAYLIST-ID is ordered by date: a manually ordered playlist may list
 an old video before a recent one, and stopping there would silently
 drop the rest.  Return nil in that case, so every page of such a
 playlist is fetched."
-  (when (and since (youtube-gt--uploads-playlist-p playlist-id))
+  (when (and since (vidiot-gt--uploads-playlist-p playlist-id))
     (lambda (videos)
       (seq-every-p (lambda (video)
                      (let ((published (cdr (assoc 'published video))))
@@ -746,25 +746,25 @@ playlist is fetched."
                             (string< published since))))
                    videos))))
 
-(defun youtube-gt--update-at-point ()
+(defun vidiot-gt--update-at-point ()
   "Update YouTube playlist table at current directive line.
 Return t on success; return nil when point is not on a directive.
 Signal `user-error' when the directive is malformed."
   (save-excursion
     (beginning-of-line)
     (when (looking-at (concat "^[[:space:]]*"
-                              (regexp-quote youtube-gt-directive)
+                              (regexp-quote vidiot-gt-directive)
                               ":[[:space:]]+\\(.+\\)$"))
       (let* ((line (string-trim (match-string 1)))
-             (parsed (youtube-gt--parse-directive-args line))
+             (parsed (vidiot-gt--parse-directive-args line))
              (url (car parsed))
              (_ (unless url
                   (user-error
                    "%s: unrecognized text %S; expected a URL optionally followed by %s"
-                   youtube-gt-directive
+                   vidiot-gt-directive
                    (cadr parsed)
                    (mapconcat (lambda (spec) (format ":%s=..." (car spec)))
-                              youtube-gt--param-specs " / "))))
+                              vidiot-gt--param-specs " / "))))
              (params (cadr parsed))
              (offset (or (cdr (assq 'offset params)) 0))
              (newest (cdr (assq 'newest params)))
@@ -774,15 +774,15 @@ Signal `user-error' when the directive is malformed."
              (_ (when (and newest (> offset 0))
                   (user-error
                    "%s: :offset counts from the oldest video and :newest from the newest; use one or the other"
-                   youtube-gt-directive)))
+                   vidiot-gt-directive)))
              ;; Try to extract playlist ID, or get it from channel handle
-             (playlist-id (youtube-gt--extract-playlist-id url))
+             (playlist-id (vidiot-gt--extract-playlist-id url))
              (channel-handle (unless playlist-id
-                               (youtube-gt--extract-channel-handle url))))
+                               (vidiot-gt--extract-channel-handle url))))
         ;; If we have a channel handle, fetch its uploads playlist ID
         (when (and channel-handle (not playlist-id))
           (message "Fetching channel info for %s..." channel-handle)
-          (setq playlist-id (youtube-gt--fetch-uploads-playlist-id channel-handle)))
+          (setq playlist-id (vidiot-gt--fetch-uploads-playlist-id channel-handle)))
 
         (unless playlist-id
           (error "Could not extract playlist ID or channel handle from: %s" url))
@@ -800,10 +800,10 @@ Signal `user-error' when the directive is malformed."
                        playlist-id (mapconcat #'identity active ", "))
             (message "Fetching playlist %s..." playlist-id)))
         (let* ((keep-p (lambda (video)
-                         (youtube-gt--video-keep-p video min-length since match)))
-               (fetched (youtube-gt--fetch-all-videos
+                         (vidiot-gt--video-keep-p video min-length since match)))
+               (fetched (vidiot-gt--fetch-all-videos
                          playlist-id keep-p newest
-                         (youtube-gt--stop-page-function playlist-id since)))
+                         (vidiot-gt--stop-page-function playlist-id since)))
                (total (car fetched))
                (all-videos (cdr fetched))
                ;; Absolute position of the first fetched video: pagination
@@ -827,7 +827,7 @@ Signal `user-error' when the directive is malformed."
                               (last matching newest)
                             matching))
                (new-rows (mapcar (lambda (pair)
-                                   (youtube-gt--video-to-row (car pair)
+                                   (vidiot-gt--video-to-row (car pair)
                                                              (cdr pair)))
                                  survivors))
                (old-rows nil)
@@ -835,11 +835,11 @@ Signal `user-error' when the directive is malformed."
 
           ;; Check if table exists after this line
           (forward-line 1)
-          (setq table-bounds (youtube-gt--find-table-after-point))
+          (setq table-bounds (vidiot-gt--find-table-after-point))
 
           (when table-bounds
             ;; Parse existing table
-            (setq old-rows (youtube-gt--parse-table
+            (setq old-rows (vidiot-gt--parse-table
                            (car table-bounds)
                            (cdr table-bounds)))
             ;; Delete old table
@@ -847,9 +847,9 @@ Signal `user-error' when the directive is malformed."
 
           ;; Merge or use new rows
           (let* ((final-rows (if old-rows
-                                 (youtube-gt--merge-rows old-rows new-rows)
+                                 (vidiot-gt--merge-rows old-rows new-rows)
                                new-rows))
-                 (table-string (youtube-gt--generate-table-string final-rows))
+                 (table-string (vidiot-gt--generate-table-string final-rows))
                  (table-start (point)))
             ;; Insert new table
             (insert table-string "\n")
@@ -862,27 +862,27 @@ Signal `user-error' when the directive is malformed."
             t))))))
 
 ;;;###autoload
-(defun youtube-gt-update-at-point ()
+(defun vidiot-gt-update-at-point ()
   "Update the single YouTube playlist table associated with point.
 The directive must be reachable without stepping across unrelated
 content.  Two shapes are recognized:
 
-  1. Point is on a `youtube-gt-directive' line -- update that table.
+  1. Point is on a `vidiot-gt-directive' line -- update that table.
   2. Point is inside an org table whose line immediately above (the
-     line at position (1- (org-table-begin))) is a `youtube-gt-directive'
+     line at position (1- (org-table-begin))) is a `vidiot-gt-directive'
      line -- update that table.
 
 Any other position, or a table whose immediate predecessor line is
 not a directive, signals a `user-error'."
   (interactive)
   (let ((pattern (concat "^[[:space:]]*"
-                         (regexp-quote youtube-gt-directive)
+                         (regexp-quote vidiot-gt-directive)
                          ":")))
     (save-excursion
       (beginning-of-line)
       (cond
        ((looking-at pattern)
-        (unless (youtube-gt--update-at-point)
+        (unless (vidiot-gt--update-at-point)
           (user-error "Failed to update playlist at point")))
        ((org-at-table-p)
         (goto-char (org-table-begin))
@@ -890,47 +890,47 @@ not a directive, signals a `user-error'."
         (beginning-of-line)
         (unless (looking-at pattern)
           (user-error "Table is not immediately preceded by a %s directive"
-                      youtube-gt-directive))
-        (unless (youtube-gt--update-at-point)
+                      vidiot-gt-directive))
+        (unless (vidiot-gt--update-at-point)
           (user-error "Failed to update playlist at point")))
        (t
         (user-error "Point is neither on a %s directive nor in its table"
-                    youtube-gt-directive))))))
+                    vidiot-gt-directive))))))
 
 ;;;###autoload
-(defun youtube-gt-ctrl-c-ctrl-c ()
+(defun vidiot-gt-ctrl-c-ctrl-c ()
   "Update the directive at point; a function for `org-ctrl-c-ctrl-c-hook'.
-When point is on a `youtube-gt-directive' line, run
-`youtube-gt-update-at-point' and return non-nil, which ends the
+When point is on a `vidiot-gt-directive' line, run
+`vidiot-gt-update-at-point' and return non-nil, which ends the
 \\[org-ctrl-c-ctrl-c] dispatch.  Anywhere else return nil so Org
 handles the key as usual; in particular, in a table below a directive
 \\[org-ctrl-c-ctrl-c] still realigns the table rather than fetching.
 
 To enable:
 
-  (add-hook \\='org-ctrl-c-ctrl-c-hook #\\='youtube-gt-ctrl-c-ctrl-c)"
+  (add-hook \\='org-ctrl-c-ctrl-c-hook #\\='vidiot-gt-ctrl-c-ctrl-c)"
   (when (save-excursion
           (beginning-of-line)
           (looking-at (concat "^[[:space:]]*"
-                              (regexp-quote youtube-gt-directive)
+                              (regexp-quote vidiot-gt-directive)
                               ":")))
-    (youtube-gt-update-at-point)
+    (vidiot-gt-update-at-point)
     t))
 
 ;;;###autoload
-(defun youtube-gt-update-all ()
+(defun vidiot-gt-update-all ()
   "Update all YouTube playlist tables in the current buffer.
-Scans for directives matching `youtube-gt-directive' and updates their tables."
+Scans for directives matching `vidiot-gt-directive' and updates their tables."
   (interactive)
   (save-excursion
     (goto-char (point-min))
     (let ((count 0)
           (pattern (concat "^[[:space:]]*"
-                           (regexp-quote youtube-gt-directive)
+                           (regexp-quote vidiot-gt-directive)
                            ":")))
       (while (re-search-forward pattern nil t)
         (beginning-of-line)
-        (when (youtube-gt--update-at-point)
+        (when (vidiot-gt--update-at-point)
           (setq count (1+ count)))
         ;; Move past this directive to avoid re-processing
         (forward-line 1))
@@ -938,17 +938,17 @@ Scans for directives matching `youtube-gt-directive' and updates their tables."
 
 ;;; Subtitle (WebVTT) Functions
 
-(defconst youtube-gt--vtt-tag-regexp "<[^>]+>"
+(defconst vidiot-gt--vtt-tag-regexp "<[^>]+>"
   "Regexp matching a WebVTT markup tag.
 Covers word-timing tags such as `<00:00:03.040>' and span tags such
 as `<c>', `<c.colorE5E5E5>' and `</c>'.")
 
-(defun youtube-gt--vtt-line-text (line)
+(defun vidiot-gt--vtt-line-text (line)
   "Return the caption text of LINE: tags removed, whitespace trimmed."
-  (string-trim (replace-regexp-in-string youtube-gt--vtt-tag-regexp "" line)))
+  (string-trim (replace-regexp-in-string vidiot-gt--vtt-tag-regexp "" line)))
 
 ;;;###autoload
-(defun youtube-gt-strip-vtt-tags (beg end)
+(defun vidiot-gt-strip-vtt-tags (beg end)
   "Remove WebVTT markup tags from the text between BEG and END.
 Interactively, act on the region when it is active and on the whole
 buffer otherwise.  Removes word-timing tags such as `<00:00:03.040>'
@@ -960,13 +960,13 @@ removed, which is also reported when called interactively."
                  (list (point-min) (point-max))))
   (let ((count (or (save-excursion
                      (replace-regexp-in-region
-                      youtube-gt--vtt-tag-regexp "" beg end))
+                      vidiot-gt--vtt-tag-regexp "" beg end))
                    0)))
     (when (called-interactively-p 'any)
       (message "Removed %d VTT tag%s" count (if (= count 1) "" "s")))
     count))
 
-(defun youtube-gt--vtt-dedup-block (prev block)
+(defun vidiot-gt--vtt-dedup-block (prev block)
   "Drop the caption lines of VTT BLOCK that repeat earlier text.
 BLOCK is a list of lines; PREV is the text of the last caption line
 kept so far, tags stripped.  A line is dropped when it is blank or its
@@ -980,7 +980,7 @@ NOTE, STYLE) are kept unchanged."
         (cons prev block)
       (let ((kept (seq-reduce
                    (lambda (acc line)
-                     (let ((text (youtube-gt--vtt-line-text line)))
+                     (let ((text (vidiot-gt--vtt-line-text line)))
                        (if (or (string-empty-p text) (equal text (car acc)))
                            acc
                          (cons text (cons line (cdr acc))))))
@@ -991,18 +991,18 @@ NOTE, STYLE) are kept unchanged."
                    (append (seq-take block (1+ timing))
                            (reverse (cdr kept)))))))))
 
-(defun youtube-gt--vtt-dedup (text)
+(defun vidiot-gt--vtt-dedup (text)
   "Return VTT TEXT with repeated caption lines removed.
 YouTube's automatic captions use a rolling two-line window: each line
 is shown again as the first line of the next cue, and again in a short
 \"hold\" cue between the two.  Every caption line is kept once, at its
 first appearance, and cues left with no text are dropped together
-with their timing line.  See `youtube-gt--vtt-dedup-block'."
+with their timing line.  See `vidiot-gt--vtt-dedup-block'."
   (let* ((blocks (mapcar (lambda (block) (split-string block "\n"))
                          (split-string (string-trim-right text "\n+") "\n\n+")))
          (result (seq-reduce
                   (lambda (acc block)
-                    (let ((r (youtube-gt--vtt-dedup-block (car acc) block)))
+                    (let ((r (vidiot-gt--vtt-dedup-block (car acc) block)))
                       (cons (car r)
                             (if (cdr r)
                                 (cons (string-join (cdr r) "\n") (cdr acc))
@@ -1013,20 +1013,20 @@ with their timing line.  See `youtube-gt--vtt-dedup-block'."
             (if (string-suffix-p "\n" text) "\n" ""))))
 
 ;;;###autoload
-(defun youtube-gt-dedup-vtt-lines (beg end)
+(defun vidiot-gt-dedup-vtt-lines (beg end)
   "Remove repeated caption lines from the WebVTT text between BEG and END.
 Interactively, act on the region when it is active and on the whole
 buffer otherwise.  YouTube's automatic captions repeat every line in
 the following cues; this keeps each line once, at its first cue, and
 deletes cues left empty.  The result is still WebVTT.  Lines are
 compared with their markup tags stripped, so it works before or after
-`youtube-gt-strip-vtt-tags'.  Return the number of lines removed,
+`vidiot-gt-strip-vtt-tags'.  Return the number of lines removed,
 which is also reported when called interactively."
   (interactive (if (use-region-p)
                    (list (region-beginning) (region-end))
                  (list (point-min) (point-max))))
   (let* ((old     (buffer-substring-no-properties beg end))
-         (new     (youtube-gt--vtt-dedup old))
+         (new     (vidiot-gt--vtt-dedup old))
          (removed (- (length (split-string old "\n"))
                      (length (split-string new "\n")))))
     (unless (string= old new)
@@ -1038,6 +1038,6 @@ which is also reported when called interactively."
       (message "Removed %d line%s" removed (if (= removed 1) "" "s")))
     removed))
 
-(provide 'youtube-gt)
+(provide 'vidiot-gt)
 
-;;; youtube-gt.el ends here
+;;; vidiot-gt.el ends here

@@ -15,5 +15,5 @@ File: dir,	Node: Top	This is the top of the INFO tree
 * Menu:
 
 Emacs
-* youtube-gt: (youtube-gt).     Manage YouTube playlist tables in org-mode 
+* vidiot-gt: (vidiot-gt).       Manage YouTube playlist tables in org-mode 
                                   files.

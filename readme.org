@@ -1,10 +1,10 @@
-#+title: youtube-gt
+#+title: vidiot-gt
 #+author: Daniel M. German
 #+language: en
 #+options: ':t toc:2 num:nil author:t
-#+texinfo_filename: youtube-gt.info
+#+texinfo_filename: vidiot-gt.info
 #+texinfo_dir_category: Emacs
-#+texinfo_dir_title: youtube-gt: (youtube-gt).
+#+texinfo_dir_title: vidiot-gt: (vidiot-gt).
 #+texinfo_dir_desc: Manage YouTube playlist tables in org-mode files.
 
 An Emacs package for managing YouTube playlists in org-mode
@@ -18,14 +18,14 @@ You add the following line to a youtube file. It indicates the address of the pl
 There are other query parameters (see documentation below).
 
 #+begin_example
-,#+YOUTUBE-GT_LIST: https://www.youtube.com/@CBCNews/videos  :match="About That"  :newest=10
+,#+VIDIOT-GT_LIST: https://www.youtube.com/@CBCNews/videos  :match="About That"  :newest=10
 #+end_example
 
-Then you run the command: ~youtube-gt-update-all~ then it add below a list of videos that match the :match and :newest expressions. The columns are: number of video in the playlist,
+Then you run the command: ~vidiot-gt-update-all~ then it add below a list of videos that match the :match and :newest expressions. The columns are: number of video in the playlist,
 user column, user column, length, date of publication, link, and title.
 
 #+begin_example
-,#+YOUTUBE-GT_LIST: https://www.youtube.com/@CBCNews/videos  :match="About That"  :newest=10
+,#+VIDIOT-GT_LIST: https://www.youtube.com/@CBCNews/videos  :match="About That"  :newest=10
 | 19638 |                 |    |  4:39 | 2026-08-28 | [[https://www.youtube.com/watch?v=k4TrxKiCf_8][k4TrxKiCf_8]] | Will Bessent's bond market intervention make U.S. inflation worse? : About That |
 | 19679 |                 |    |  2:57 | 2026-08-31 | [[https://www.youtube.com/watch?v=xbxQ4WtQJAk][xbxQ4WtQJAk]] | Can Iran really launch sea mines from rockets? : About That                     |
 | 19701 |                 |    |  2:58 | 2026-09-01 | [[https://www.youtube.com/watch?v=abQPVmJq4JA][abQPVmJq4JA]] | Canada poaches top American talent : About That                                 |
@@ -45,8 +45,8 @@ while allowing you to update the playlist.
 
 - Turn any YouTube playlist or channel URL into an org-mode table that
   refreshes with a single command.
-- Two update commands: buffer-wide (=youtube-gt-update-all=) or just
-  the single playlist at point (=youtube-gt-update-at-point=).
+- Two update commands: buffer-wide (=vidiot-gt-update-all=) or just
+  the single playlist at point (=vidiot-gt-update-at-point=).
 - Columns 2 and 3 are yours: use them for =watched=, =to-review=,
   ratings, priorities, running commentary --- whatever fits your
   workflow.  Annotations survive every update.
@@ -81,10 +81,10 @@ while allowing you to update the playlist.
 
 ** 2. Install the Package
 
-Place =youtube-gt.el= in your Emacs load path, then add to your init file:
+Place =vidiot-gt.el= in your Emacs load path, then add to your init file:
 
 #+begin_src elisp
-(require 'youtube-gt)
+(require 'vidiot-gt)
 #+end_src
 
 ** 3. Configure API Key
@@ -106,20 +106,20 @@ The module reads the key from authinfo when needed.
 Set the key in your init file:
 
 #+begin_src elisp
-(setq youtube-gt-api-key "YOUR-API-KEY-HERE")
+(setq vidiot-gt-api-key "YOUR-API-KEY-HERE")
 #+end_src
 
 Or set it interactively:
 
 #+begin_example
-M-x customize-variable RET youtube-gt-api-key RET
+M-x customize-variable RET vidiot-gt-api-key RET
 #+end_example
 
 * Usage
 
 ** 1. Add Playlist References
 
-In an org-mode file, add a =#+YOUTUBE-GT_LIST:= directive with a
+In an org-mode file, add a =#+VIDIOT-GT_LIST:= directive with a
 playlist URL or channel URL:
 
 *Playlist URL:*
@@ -127,7 +127,7 @@ playlist URL or channel URL:
 #+begin_src org
 ,* My Playlist
 
-,#+YOUTUBE-GT_LIST: https://www.youtube.com/playlist?list=PLPdNX2arS9MYUGoIp0qogtHZ3fXu46GQt
+,#+VIDIOT-GT_LIST: https://www.youtube.com/playlist?list=PLPdNX2arS9MYUGoIp0qogtHZ3fXu46GQt
 #+end_src
 
 *Channel URL (all uploads):*
@@ -135,7 +135,7 @@ playlist URL or channel URL:
 #+begin_src org
 ,* Channel Videos
 
-,#+YOUTUBE-GT_LIST: https://www.youtube.com/@mynameisandong/videos
+,#+VIDIOT-GT_LIST: https://www.youtube.com/@mynameisandong/videos
 #+end_src
 
 This fetches all uploaded videos from the channel's uploads playlist.
@@ -175,19 +175,19 @@ Parameters can be combined in any order:
 #+begin_src org
 ,* Recent long videos (skip first 100, keep >= 30 minutes)
 
-,#+YOUTUBE-GT_LIST: https://www.youtube.com/playlist?list=PLPdNX2arS9MYUGoIp0qogtHZ3fXu46GQt:offset=100:min-length=30
+,#+VIDIOT-GT_LIST: https://www.youtube.com/playlist?list=PLPdNX2arS9MYUGoIp0qogtHZ3fXu46GQt:offset=100:min-length=30
 
 ,* One segment of a news channel, this year only
 
-,#+YOUTUBE-GT_LIST: https://www.youtube.com/@CBCNews/videos :since=20260101 :match="About That"
+,#+VIDIOT-GT_LIST: https://www.youtube.com/@CBCNews/videos :since=20260101 :match="About That"
 
 ,* The 20 most recent uploads of a very large channel
 
-,#+YOUTUBE-GT_LIST: https://www.youtube.com/@CBCNews/videos :newest=20
+,#+VIDIOT-GT_LIST: https://www.youtube.com/@CBCNews/videos :newest=20
 
 ,* The 20 most recent "About That" segments
 
-,#+YOUTUBE-GT_LIST: https://www.youtube.com/@CBCNews/videos :newest=20 :match="About That"
+,#+VIDIOT-GT_LIST: https://www.youtube.com/@CBCNews/videos :newest=20 :match="About That"
 #+end_src
 
 That last directive is the main use of =:newest=.  =@CBCNews= has
@@ -264,13 +264,13 @@ table for the whole unfiltered playlist.  Refused forms include:
 
 Two interactive commands are available:
 
-- =M-x youtube-gt-update-all= — update every =#+YOUTUBE-GT_LIST:=
+- =M-x vidiot-gt-update-all= — update every =#+VIDIOT-GT_LIST:=
   directive in the current buffer.
-- =M-x youtube-gt-update-at-point= — update only the single directive
+- =M-x vidiot-gt-update-at-point= — update only the single directive
   associated with point.  Two positions are recognized:
-  1. Point is on the =#+YOUTUBE-GT_LIST:= line itself.
+  1. Point is on the =#+VIDIOT-GT_LIST:= line itself.
   2. Point is anywhere inside a table whose immediately-preceding
-     line is a =#+YOUTUBE-GT_LIST:= directive.
+     line is a =#+VIDIOT-GT_LIST:= directive.
 
   Any other position, or a table not directly bound to a directive
   (e.g. a blank line intervenes), signals a =user-error=.  The
@@ -279,11 +279,11 @@ Two interactive commands are available:
   playlist's update.  Useful in buffers with many playlists where a
   full-buffer update would be slow or burn extra API quota.
 
-To make =C-c C-c= on a =#+YOUTUBE-GT_LIST:= line update that
-directive, add =youtube-gt-ctrl-c-ctrl-c= to =org-ctrl-c-ctrl-c-hook=:
+To make =C-c C-c= on a =#+VIDIOT-GT_LIST:= line update that
+directive, add =vidiot-gt-ctrl-c-ctrl-c= to =org-ctrl-c-ctrl-c-hook=:
 
 #+begin_src emacs-lisp
-(add-hook 'org-ctrl-c-ctrl-c-hook #'youtube-gt-ctrl-c-ctrl-c)
+(add-hook 'org-ctrl-c-ctrl-c-hook #'vidiot-gt-ctrl-c-ctrl-c)
 #+end_src
 
 Only the directive line itself is claimed.  Everywhere else, including
@@ -293,7 +293,7 @@ a table, it realigns).
 Either command generates a table below its directive:
 
 #+begin_src org
-,#+YOUTUBE-GT_LIST: https://www.youtube.com/playlist?list=PLPdNX2arS9MYUGoIp0qogtHZ3fXu46GQt
+,#+VIDIOT-GT_LIST: https://www.youtube.com/playlist?list=PLPdNX2arS9MYUGoIp0qogtHZ3fXu46GQt
 | 0  |  |  |  7:13 | 2024-01-15 | [[https://www.youtube.com/watch?v=TOg98tz6ZZM][TOg98tz6ZZM]] | Video Title Here |
 | 1  |  |  | 12:45 | 2024-01-20 | [[https://www.youtube.com/watch?v=abc123][abc123]]          | Another Video    |
 #+end_src
@@ -348,11 +348,11 @@ ones =yt-dlp --write-auto-sub= downloads.  Both act on the region
 when one is active and on the whole buffer otherwise, and both return
 how many things they removed.  Neither needs an API key.
 
-- =M-x youtube-gt-strip-vtt-tags= -- remove the markup tags: the
+- =M-x vidiot-gt-strip-vtt-tags= -- remove the markup tags: the
   word-timing tags such as =<00:00:03.040>=, which mark when each
   word is spoken, and the span tags =<c>= / =</c>= around each word.
   Cue timing lines and caption text are kept.
-- =M-x youtube-gt-dedup-vtt-lines= -- remove repeated caption lines.
+- =M-x vidiot-gt-dedup-vtt-lines= -- remove repeated caption lines.
   YouTube's automatic captions use a rolling two-line window: each
   line is shown again as the first line of the next cue, and again
   in a short "hold" cue between the two.  This keeps each line once,
@@ -392,23 +392,23 @@ ah, it's good
 ** API Key
 
 #+begin_src elisp
-(setq youtube-gt-api-key "YOUR-API-KEY")
+(setq vidiot-gt-api-key "YOUR-API-KEY")
 #+end_src
 
 ** Max Results Per Request
 
 #+begin_src elisp
-(setq youtube-gt-max-results 50)  ; Default: 50
+(setq vidiot-gt-max-results 50)  ; Default: 50
 #+end_src
 
 ** Directive Prefix
 
 The line prefix scanned in each buffer.  Change it if
-=#+YOUTUBE-GT_LIST:= collides with something else in your setup;
+=#+VIDIOT-GT_LIST:= collides with something else in your setup;
 existing directives in your files must be renamed to match.
 
 #+begin_src elisp
-(setq youtube-gt-directive "#+YOUTUBE-GT_LIST")  ; Default
+(setq vidiot-gt-directive "#+VIDIOT-GT_LIST")  ; Default
 #+end_src
 
 ** Authinfo Lookup Coordinates
@@ -417,8 +417,8 @@ Host and login used to look up the API key in authinfo.  Change these
 if your =~/.authinfo.gpg= entry uses a different machine or user name.
 
 #+begin_src elisp
-(setq youtube-gt-host-key "youtube.com")  ; Default
-(setq youtube-gt-user-name "dmg")         ; Default
+(setq vidiot-gt-host-key "youtube.com")  ; Default
+(setq vidiot-gt-user-name "dmg")         ; Default
 #+end_src
 
 * Requirements
@@ -444,7 +444,7 @@ channels, prefer =:newest= or =:since=, which stop fetching early; see
 
 ** "YouTube API key not set"
 
-Set your API key using =M-x customize-variable youtube-gt-api-key=.
+Set your API key using =M-x customize-variable vidiot-gt-api-key=.
 
 ** "YouTube API error: ..."
 
@@ -460,12 +460,12 @@ Check that:
 Ensure:
 
 1. You're running the command in an org-mode buffer
-2. The =#+YOUTUBE-GT_LIST:= line has a valid playlist URL
+2. The =#+VIDIOT-GT_LIST:= line has a valid playlist URL
 3. Your internet connection is working
 
 * Info manual
 
-The Info version of this README (=youtube-gt.info=) and its =dir= entry
+The Info version of this README (=vidiot-gt.info=) and its =dir= entry
 live at the package root, following the multi-file ELPA convention.
 =package.el= adds the package's directory to =Info-directory-list=
 automatically on activation.
@@ -478,7 +478,7 @@ once:
 (with-eval-after-load 'info
   (info-initialize)
   (add-to-list 'Info-directory-list
-               (file-name-directory (locate-library "youtube-gt"))))
+               (file-name-directory (locate-library "vidiot-gt"))))
 #+end_src
 
 * License

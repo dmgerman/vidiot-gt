@@ -1,16 +1,16 @@
-This is youtube-gt.info, produced by makeinfo version 7.3 from
-youtube-gt.texi.
+This is vidiot-gt.info, produced by makeinfo version 7.3 from
+vidiot-gt.texi.
 
 INFO-DIR-SECTION Emacs
 START-INFO-DIR-ENTRY
-* youtube-gt: (youtube-gt). Manage YouTube playlist tables in org-mode files.
+* vidiot-gt: (vidiot-gt). Manage YouTube playlist tables in org-mode files.
 END-INFO-DIR-ENTRY
 
 
-File: youtube-gt.info,  Node: Top,  Next: Features,  Up: (dir)
+File: vidiot-gt.info,  Node: Top,  Next: Features,  Up: (dir)
 
-youtube-gt
-**********
+vidiot-gt
+*********
 
 An Emacs package for managing YouTube playlists in org-mode files.
 
@@ -28,14 +28,14 @@ address of the playlist, a regular expression that the title must match
 (newest 10 in this case).  There are other query parameters (see
 documentation below).
 
-     #+YOUTUBE-GT_LIST: https://www.youtube.com/@CBCNews/videos  :match="About That"  :newest=10
+     #+VIDIOT-GT_LIST: https://www.youtube.com/@CBCNews/videos  :match="About That"  :newest=10
 
-   Then you run the command: ‘youtube-gt-update-all’ then it add below a
+   Then you run the command: ‘vidiot-gt-update-all’ then it add below a
 list of videos that match the :match and :newest expressions.  The
 columns are: number of video in the playlist, user column, user column,
 length, date of publication, link, and title.
 
-     #+YOUTUBE-GT_LIST: https://www.youtube.com/@CBCNews/videos  :match="About That"  :newest=10
+     #+VIDIOT-GT_LIST: https://www.youtube.com/@CBCNews/videos  :match="About That"  :newest=10
      | 19638 |                 |    |  4:39 | 2026-08-28 | [[https://www.youtube.com/watch?v=k4TrxKiCf_8][k4TrxKiCf_8]] | Will Bessent's bond market intervention make U.S. inflation worse? : About That |
      | 19679 |                 |    |  2:57 | 2026-08-31 | [[https://www.youtube.com/watch?v=xbxQ4WtQJAk][xbxQ4WtQJAk]] | Can Iran really launch sea mines from rockets? : About That                     |
      | 19701 |                 |    |  2:58 | 2026-09-01 | [[https://www.youtube.com/watch?v=abQPVmJq4JA][abQPVmJq4JA]] | Canada poaches top American talent : About That                                 |
@@ -95,15 +95,15 @@ Troubleshooting
 * Table not updating::
 
 
-File: youtube-gt.info,  Node: Features,  Next: Installation,  Prev: Top,  Up: Top
+File: vidiot-gt.info,  Node: Features,  Next: Installation,  Prev: Top,  Up: Top
 
 Features
 ********
 
    • Turn any YouTube playlist or channel URL into an org-mode table
      that refreshes with a single command.
-   • Two update commands: buffer-wide (‘youtube-gt-update-all’) or just
-     the single playlist at point (‘youtube-gt-update-at-point’).
+   • Two update commands: buffer-wide (‘vidiot-gt-update-all’) or just
+     the single playlist at point (‘vidiot-gt-update-at-point’).
    • Columns 2 and 3 are yours: use them for ‘watched’, ‘to-review’,
      ratings, priorities, running commentary -- whatever fits your
      workflow.  Annotations survive every update.
@@ -128,7 +128,7 @@ Features
      Files::.
 
 
-File: youtube-gt.info,  Node: Installation,  Next: Usage,  Prev: Features,  Up: Top
+File: vidiot-gt.info,  Node: Installation,  Next: Usage,  Prev: Features,  Up: Top
 
 Installation
 ************
@@ -140,7 +140,7 @@ Installation
 * 3. Configure API Key: 3 Configure API Key.
 
 
-File: youtube-gt.info,  Node: 1 Get a YouTube API Key,  Next: 2 Install the Package,  Up: Installation
+File: vidiot-gt.info,  Node: 1 Get a YouTube API Key,  Next: 2 Install the Package,  Up: Installation
 
 1. Get a YouTube API Key
 ========================
@@ -152,18 +152,18 @@ File: youtube-gt.info,  Node: 1 Get a YouTube API Key,  Next: 2 Install the Pack
   5. Copy your API key
 
 
-File: youtube-gt.info,  Node: 2 Install the Package,  Next: 3 Configure API Key,  Prev: 1 Get a YouTube API Key,  Up: Installation
+File: vidiot-gt.info,  Node: 2 Install the Package,  Next: 3 Configure API Key,  Prev: 1 Get a YouTube API Key,  Up: Installation
 
 2. Install the Package
 ======================
 
-Place ‘youtube-gt.el’ in your Emacs load path, then add to your init
+Place ‘vidiot-gt.el’ in your Emacs load path, then add to your init
 file:
 
-     (require 'youtube-gt)
+     (require 'vidiot-gt)
 
 
-File: youtube-gt.info,  Node: 3 Configure API Key,  Prev: 2 Install the Package,  Up: Installation
+File: vidiot-gt.info,  Node: 3 Configure API Key,  Prev: 2 Install the Package,  Up: Installation
 
 3. Configure API Key
 ====================
@@ -182,14 +182,14 @@ Two options for providing the API key:
 
    Set the key in your init file:
 
-     (setq youtube-gt-api-key "YOUR-API-KEY-HERE")
+     (setq vidiot-gt-api-key "YOUR-API-KEY-HERE")
 
    Or set it interactively:
 
-     M-x customize-variable RET youtube-gt-api-key RET
+     M-x customize-variable RET vidiot-gt-api-key RET
 
 
-File: youtube-gt.info,  Node: Usage,  Next: Table Format,  Prev: Installation,  Up: Top
+File: vidiot-gt.info,  Node: Usage,  Next: Table Format,  Prev: Installation,  Up: Top
 
 Usage
 *****
@@ -202,25 +202,25 @@ Usage
 * 4. Update Behavior: 4 Update Behavior.
 
 
-File: youtube-gt.info,  Node: 1 Add Playlist References,  Next: 2 Generate/Update Tables,  Up: Usage
+File: vidiot-gt.info,  Node: 1 Add Playlist References,  Next: 2 Generate/Update Tables,  Up: Usage
 
 1. Add Playlist References
 ==========================
 
-In an org-mode file, add a ‘#+YOUTUBE-GT_LIST:’ directive with a
-playlist URL or channel URL:
+In an org-mode file, add a ‘#+VIDIOT-GT_LIST:’ directive with a playlist
+URL or channel URL:
 
    *Playlist URL:*
 
      * My Playlist
 
-     #+YOUTUBE-GT_LIST: https://www.youtube.com/playlist?list=PLPdNX2arS9MYUGoIp0qogtHZ3fXu46GQt
+     #+VIDIOT-GT_LIST: https://www.youtube.com/playlist?list=PLPdNX2arS9MYUGoIp0qogtHZ3fXu46GQt
 
    *Channel URL (all uploads):*
 
      * Channel Videos
 
-     #+YOUTUBE-GT_LIST: https://www.youtube.com/@mynameisandong/videos
+     #+VIDIOT-GT_LIST: https://www.youtube.com/@mynameisandong/videos
 
    This fetches all uploaded videos from the channel's uploads playlist.
 
@@ -258,19 +258,19 @@ match".
 
      * Recent long videos (skip first 100, keep >= 30 minutes)
 
-     #+YOUTUBE-GT_LIST: https://www.youtube.com/playlist?list=PLPdNX2arS9MYUGoIp0qogtHZ3fXu46GQt:offset=100:min-length=30
+     #+VIDIOT-GT_LIST: https://www.youtube.com/playlist?list=PLPdNX2arS9MYUGoIp0qogtHZ3fXu46GQt:offset=100:min-length=30
 
      * One segment of a news channel, this year only
 
-     #+YOUTUBE-GT_LIST: https://www.youtube.com/@CBCNews/videos :since=20260101 :match="About That"
+     #+VIDIOT-GT_LIST: https://www.youtube.com/@CBCNews/videos :since=20260101 :match="About That"
 
      * The 20 most recent uploads of a very large channel
 
-     #+YOUTUBE-GT_LIST: https://www.youtube.com/@CBCNews/videos :newest=20
+     #+VIDIOT-GT_LIST: https://www.youtube.com/@CBCNews/videos :newest=20
 
      * The 20 most recent "About That" segments
 
-     #+YOUTUBE-GT_LIST: https://www.youtube.com/@CBCNews/videos :newest=20 :match="About That"
+     #+VIDIOT-GT_LIST: https://www.youtube.com/@CBCNews/videos :newest=20 :match="About That"
 
    That last directive is the main use of ‘:newest’.  ‘@CBCNews’ has
 about 20,000 videos, and the three ways of requesting one recurring
@@ -342,20 +342,20 @@ Directive text          Why
 ‘:offset=1 :newest=5’   Contradictory: opposite ends
 
 
-File: youtube-gt.info,  Node: 2 Generate/Update Tables,  Next: 3 Add Manual Notes,  Prev: 1 Add Playlist References,  Up: Usage
+File: vidiot-gt.info,  Node: 2 Generate/Update Tables,  Next: 3 Add Manual Notes,  Prev: 1 Add Playlist References,  Up: Usage
 
 2. Generate/Update Tables
 =========================
 
 Two interactive commands are available:
 
-   • ‘M-x youtube-gt-update-all’ — update every ‘#+YOUTUBE-GT_LIST:’
+   • ‘M-x vidiot-gt-update-all’ — update every ‘#+VIDIOT-GT_LIST:’
      directive in the current buffer.
-   • ‘M-x youtube-gt-update-at-point’ — update only the single directive
+   • ‘M-x vidiot-gt-update-at-point’ — update only the single directive
      associated with point.  Two positions are recognized:
-       1. Point is on the ‘#+YOUTUBE-GT_LIST:’ line itself.
+       1. Point is on the ‘#+VIDIOT-GT_LIST:’ line itself.
        2. Point is anywhere inside a table whose immediately-preceding
-          line is a ‘#+YOUTUBE-GT_LIST:’ directive.
+          line is a ‘#+VIDIOT-GT_LIST:’ directive.
 
      Any other position, or a table not directly bound to a directive
      (e.g.  a blank line intervenes), signals a ‘user-error’.  The
@@ -364,10 +364,10 @@ Two interactive commands are available:
      playlist's update.  Useful in buffers with many playlists where a
      full-buffer update would be slow or burn extra API quota.
 
-   To make ‘C-c C-c’ on a ‘#+YOUTUBE-GT_LIST:’ line update that
-directive, add ‘youtube-gt-ctrl-c-ctrl-c’ to ‘org-ctrl-c-ctrl-c-hook’:
+   To make ‘C-c C-c’ on a ‘#+VIDIOT-GT_LIST:’ line update that
+directive, add ‘vidiot-gt-ctrl-c-ctrl-c’ to ‘org-ctrl-c-ctrl-c-hook’:
 
-     (add-hook 'org-ctrl-c-ctrl-c-hook #'youtube-gt-ctrl-c-ctrl-c)
+     (add-hook 'org-ctrl-c-ctrl-c-hook #'vidiot-gt-ctrl-c-ctrl-c)
 
    Only the directive line itself is claimed.  Everywhere else,
 including the table below a directive, ‘C-c C-c’ keeps its usual Org
@@ -375,12 +375,12 @@ meaning (in a table, it realigns).
 
    Either command generates a table below its directive:
 
-     #+YOUTUBE-GT_LIST: https://www.youtube.com/playlist?list=PLPdNX2arS9MYUGoIp0qogtHZ3fXu46GQt
+     #+VIDIOT-GT_LIST: https://www.youtube.com/playlist?list=PLPdNX2arS9MYUGoIp0qogtHZ3fXu46GQt
      | 0  |  |  |  7:13 | 2024-01-15 | [[https://www.youtube.com/watch?v=TOg98tz6ZZM][TOg98tz6ZZM]] | Video Title Here |
      | 1  |  |  | 12:45 | 2024-01-20 | [[https://www.youtube.com/watch?v=abc123][abc123]]          | Another Video    |
 
 
-File: youtube-gt.info,  Node: 3 Add Manual Notes,  Next: 4 Update Behavior,  Prev: 2 Generate/Update Tables,  Up: Usage
+File: vidiot-gt.info,  Node: 3 Add Manual Notes,  Next: 4 Update Behavior,  Prev: 2 Generate/Update Tables,  Up: Usage
 
 3. Add Manual Notes
 ===================
@@ -393,7 +393,7 @@ The second and third columns are reserved for manual notes:
    These notes are *preserved* on every update, from either command.
 
 
-File: youtube-gt.info,  Node: 4 Update Behavior,  Prev: 3 Add Manual Notes,  Up: Usage
+File: vidiot-gt.info,  Node: 4 Update Behavior,  Prev: 3 Add Manual Notes,  Up: Usage
 
 4. Update Behavior
 ==================
@@ -418,7 +418,7 @@ File: youtube-gt.info,  Node: 4 Update Behavior,  Prev: 3 Add Manual Notes,  Up:
      columns stay sized to their contents.
 
 
-File: youtube-gt.info,  Node: Table Format,  Next: Subtitle Files,  Prev: Usage,  Up: Top
+File: vidiot-gt.info,  Node: Table Format,  Next: Subtitle Files,  Prev: Usage,  Up: Top
 
 Table Format
 ************
@@ -434,7 +434,7 @@ Column   Description                                   Example
 7        Video title                                   ‘Video Title Here’
 
 
-File: youtube-gt.info,  Node: Subtitle Files,  Next: Configuration,  Prev: Table Format,  Up: Top
+File: vidiot-gt.info,  Node: Subtitle Files,  Next: Configuration,  Prev: Table Format,  Up: Top
 
 Subtitle Files
 **************
@@ -444,11 +444,11 @@ Two commands clean up a WebVTT (‘.vtt’) subtitle file such as the ones
 active and on the whole buffer otherwise, and both return how many
 things they removed.  Neither needs an API key.
 
-   • ‘M-x youtube-gt-strip-vtt-tags’ - remove the markup tags: the
+   • ‘M-x vidiot-gt-strip-vtt-tags’ - remove the markup tags: the
      word-timing tags such as ‘<00:00:03.040>’, which mark when each
      word is spoken, and the span tags ‘<c>’ / ‘</c>’ around each word.
      Cue timing lines and caption text are kept.
-   • ‘M-x youtube-gt-dedup-vtt-lines’ - remove repeated caption lines.
+   • ‘M-x vidiot-gt-dedup-vtt-lines’ - remove repeated caption lines.
      YouTube's automatic captions use a rolling two-line window: each
      line is shown again as the first line of the next cue, and again in
      a short "hold" cue between the two.  This keeps each line once, at
@@ -480,7 +480,7 @@ the repeat cannot be told apart from the rolling window.
      ah, it's good
 
 
-File: youtube-gt.info,  Node: Configuration,  Next: Requirements,  Prev: Subtitle Files,  Up: Top
+File: vidiot-gt.info,  Node: Configuration,  Next: Requirements,  Prev: Subtitle Files,  Up: Top
 
 Configuration
 *************
@@ -493,35 +493,35 @@ Configuration
 * Authinfo Lookup Coordinates::
 
 
-File: youtube-gt.info,  Node: API Key,  Next: Max Results Per Request,  Up: Configuration
+File: vidiot-gt.info,  Node: API Key,  Next: Max Results Per Request,  Up: Configuration
 
 API Key
 =======
 
-     (setq youtube-gt-api-key "YOUR-API-KEY")
+     (setq vidiot-gt-api-key "YOUR-API-KEY")
 
 
-File: youtube-gt.info,  Node: Max Results Per Request,  Next: Directive Prefix,  Prev: API Key,  Up: Configuration
+File: vidiot-gt.info,  Node: Max Results Per Request,  Next: Directive Prefix,  Prev: API Key,  Up: Configuration
 
 Max Results Per Request
 =======================
 
-     (setq youtube-gt-max-results 50)  ; Default: 50
+     (setq vidiot-gt-max-results 50)  ; Default: 50
 
 
-File: youtube-gt.info,  Node: Directive Prefix,  Next: Authinfo Lookup Coordinates,  Prev: Max Results Per Request,  Up: Configuration
+File: vidiot-gt.info,  Node: Directive Prefix,  Next: Authinfo Lookup Coordinates,  Prev: Max Results Per Request,  Up: Configuration
 
 Directive Prefix
 ================
 
 The line prefix scanned in each buffer.  Change it if
-‘#+YOUTUBE-GT_LIST:’ collides with something else in your setup;
-existing directives in your files must be renamed to match.
+‘#+VIDIOT-GT_LIST:’ collides with something else in your setup; existing
+directives in your files must be renamed to match.
 
-     (setq youtube-gt-directive "#+YOUTUBE-GT_LIST")  ; Default
+     (setq vidiot-gt-directive "#+VIDIOT-GT_LIST")  ; Default
 
 
-File: youtube-gt.info,  Node: Authinfo Lookup Coordinates,  Prev: Directive Prefix,  Up: Configuration
+File: vidiot-gt.info,  Node: Authinfo Lookup Coordinates,  Prev: Directive Prefix,  Up: Configuration
 
 Authinfo Lookup Coordinates
 ===========================
@@ -529,11 +529,11 @@ Authinfo Lookup Coordinates
 Host and login used to look up the API key in authinfo.  Change these if
 your ‘~/.authinfo.gpg’ entry uses a different machine or user name.
 
-     (setq youtube-gt-host-key "youtube.com")  ; Default
-     (setq youtube-gt-user-name "dmg")         ; Default
+     (setq vidiot-gt-host-key "youtube.com")  ; Default
+     (setq vidiot-gt-user-name "dmg")         ; Default
 
 
-File: youtube-gt.info,  Node: Requirements,  Next: API Quota,  Prev: Configuration,  Up: Top
+File: vidiot-gt.info,  Node: Requirements,  Next: API Quota,  Prev: Configuration,  Up: Top
 
 Requirements
 ************
@@ -543,7 +543,7 @@ Requirements
    • YouTube Data API v3 key
 
 
-File: youtube-gt.info,  Node: API Quota,  Next: Troubleshooting,  Prev: Requirements,  Up: Top
+File: vidiot-gt.info,  Node: API Quota,  Next: Troubleshooting,  Prev: Requirements,  Up: Top
 
 API Quota
 *********
@@ -560,7 +560,7 @@ channels, prefer ‘:newest’ or ‘:since’, which stop fetching early; see
 *Fetching cost* above.
 
 
-File: youtube-gt.info,  Node: Troubleshooting,  Next: Info manual,  Prev: API Quota,  Up: Top
+File: vidiot-gt.info,  Node: Troubleshooting,  Next: Info manual,  Prev: API Quota,  Up: Top
 
 Troubleshooting
 ***************
@@ -572,15 +572,15 @@ Troubleshooting
 * Table not updating::
 
 
-File: youtube-gt.info,  Node: ``YouTube API key not set'',  Next: ``YouTube API error ...'',  Up: Troubleshooting
+File: vidiot-gt.info,  Node: ``YouTube API key not set'',  Next: ``YouTube API error ...'',  Up: Troubleshooting
 
 "YouTube API key not set"
 =========================
 
-Set your API key using ‘M-x customize-variable youtube-gt-api-key’.
+Set your API key using ‘M-x customize-variable vidiot-gt-api-key’.
 
 
-File: youtube-gt.info,  Node: ``YouTube API error ...'',  Next: Table not updating,  Prev: ``YouTube API key not set'',  Up: Troubleshooting
+File: vidiot-gt.info,  Node: ``YouTube API error ...'',  Next: Table not updating,  Prev: ``YouTube API key not set'',  Up: Troubleshooting
 
 "YouTube API error: ..."
 ========================
@@ -593,7 +593,7 @@ Check that:
   4. The playlist URL is correct and the playlist is public
 
 
-File: youtube-gt.info,  Node: Table not updating,  Prev: ``YouTube API error ...'',  Up: Troubleshooting
+File: vidiot-gt.info,  Node: Table not updating,  Prev: ``YouTube API error ...'',  Up: Troubleshooting
 
 Table not updating
 ==================
@@ -601,16 +601,16 @@ Table not updating
 Ensure:
 
   1. You're running the command in an org-mode buffer
-  2. The ‘#+YOUTUBE-GT_LIST:’ line has a valid playlist URL
+  2. The ‘#+VIDIOT-GT_LIST:’ line has a valid playlist URL
   3. Your internet connection is working
 
 
-File: youtube-gt.info,  Node: Info manual,  Next: License,  Prev: Troubleshooting,  Up: Top
+File: vidiot-gt.info,  Node: Info manual,  Next: License,  Prev: Troubleshooting,  Up: Top
 
 Info manual
 ***********
 
-The Info version of this README (‘youtube-gt.info’) and its ‘dir’ entry
+The Info version of this README (‘vidiot-gt.info’) and its ‘dir’ entry
 live at the package root, following the multi-file ELPA convention.
 ‘package.el’ adds the package's directory to ‘Info-directory-list’
 automatically on activation.
@@ -622,10 +622,10 @@ directory once:
      (with-eval-after-load 'info
        (info-initialize)
        (add-to-list 'Info-directory-list
-                    (file-name-directory (locate-library "youtube-gt"))))
+                    (file-name-directory (locate-library "vidiot-gt"))))
 
 
-File: youtube-gt.info,  Node: License,  Prev: Info manual,  Up: Top
+File: vidiot-gt.info,  Node: License,  Prev: Info manual,  Up: Top
 
 License
 *******
@@ -639,32 +639,32 @@ option) any later version.  See ‘LICENSE’ for details.
 
 
 Tag Table:
-Node: Top223
-Node: Features4582
-Node: Installation6350
-Node: 1 Get a YouTube API Key6621
-Node: 2 Install the Package6999
-Node: 3 Configure API Key7288
-Node: Usage7908
-Node: 1 Add Playlist References8218
-Node: 2 Generate/Update Tables14620
-Node: 3 Add Manual Notes16496
-Node: 4 Update Behavior16962
-Node: Table Format18186
-Node: Subtitle Files18995
-Node: Configuration20851
-Node: API Key21084
-Node: Max Results Per Request21241
-Node: Directive Prefix21462
-Node: Authinfo Lookup Coordinates21884
-Node: Requirements22308
-Node: API Quota22524
-Node: Troubleshooting23077
-Node: ``YouTube API key not set''23302
-Node: ``YouTube API error ...''23545
-Node: Table not updating23947
-Node: Info manual24263
-Node: License24972
+Node: Top219
+Node: Features4572
+Node: Installation6337
+Node: 1 Get a YouTube API Key6607
+Node: 2 Install the Package6984
+Node: 3 Configure API Key7270
+Node: Usage7887
+Node: 1 Add Playlist References8196
+Node: 2 Generate/Update Tables14590
+Node: 3 Add Manual Notes16456
+Node: 4 Update Behavior16921
+Node: Table Format18144
+Node: Subtitle Files18952
+Node: Configuration20805
+Node: API Key21037
+Node: Max Results Per Request21192
+Node: Directive Prefix21411
+Node: Authinfo Lookup Coordinates21829
+Node: Requirements22250
+Node: API Quota22465
+Node: Troubleshooting23017
+Node: ``YouTube API key not set''23241
+Node: ``YouTube API error ...''23482
+Node: Table not updating23883
+Node: Info manual24197
+Node: License24903
 
 End Tag Table
 

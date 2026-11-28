@@ -1,0 +1,4 @@
+(vidiot-gt
+ :fetcher github
+ :repo "dmgerman/vidiot-gt"
+ :files ("vidiot-gt.el" "vidiot-gt.info" "dir"))

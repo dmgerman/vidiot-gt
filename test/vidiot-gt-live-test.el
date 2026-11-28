@@ -1,8 +1,8 @@
-;;; youtube-gt-live-test.el --- Live integration tests for youtube-gt  -*- lexical-binding: t; -*-
+;;; vidiot-gt-live-test.el --- Live integration tests for vidiot-gt  -*- lexical-binding: t; -*-
 
 ;; Copyright (C) 2026 Daniel M. German
 
-;; This file is part of youtube-gt.  See LICENSE.
+;; This file is part of vidiot-gt.  See LICENSE.
 ;; SPDX-License-Identifier: GPL-3.0-or-later
 
 ;;; Commentary:
@@ -13,7 +13,7 @@
 ;; handling.
 ;;
 ;; Opt in: `make test-live'.  Skips (does not fail) when no API key is
-;; reachable via `youtube-gt--get-api-key' or when the target playlist
+;; reachable via `vidiot-gt--get-api-key' or when the target playlist
 ;; has fewer videos than a specific test needs.  Never runs in CI --
 ;; MELPA-facing CI never sees a key, and quota should be spent locally.
 
@@ -27,42 +27,42 @@
              (file-name-directory
               (directory-file-name
                (file-name-directory (or load-file-name buffer-file-name)))))
-(require 'youtube-gt)
+(require 'vidiot-gt)
 
 ;; Public 11-video playlist used for these tests.
-(defconst youtube-gt-live-test/playlist-id
+(defconst vidiot-gt-live-test/playlist-id
   "PLhDPo5SPJq-U7C-KJCIULIhLlbFUzYmqZ")
 
-(defconst youtube-gt-live-test/playlist-url
+(defconst vidiot-gt-live-test/playlist-url
   (format "https://www.youtube.com/playlist?list=%s"
-          youtube-gt-live-test/playlist-id))
+          vidiot-gt-live-test/playlist-id))
 
 ;; A video ID that is NOT in the playlist.  Used to seed the "removed
 ;; from playlist" case; the module never re-fetches this video, it only
 ;; checks whether the ID appears in the fresh fetch results.
-(defconst youtube-gt-live-test/foreign-video-id "My1J_97gt40")
+(defconst vidiot-gt-live-test/foreign-video-id "My1J_97gt40")
 
-(defun youtube-gt-live-test--require-key ()
+(defun vidiot-gt-live-test--require-key ()
   "Skip the current test if no YouTube API key is available."
-  (unless (and (fboundp 'youtube-gt--get-api-key)
-               (stringp (ignore-errors (youtube-gt--get-api-key))))
-    (ert-skip "No YouTube API key resolvable via youtube-gt--get-api-key")))
+  (unless (and (fboundp 'vidiot-gt--get-api-key)
+               (stringp (ignore-errors (vidiot-gt--get-api-key))))
+    (ert-skip "No YouTube API key resolvable via vidiot-gt--get-api-key")))
 
-(defun youtube-gt-live-test--fetch-ids ()
+(defun vidiot-gt-live-test--fetch-ids ()
   "Return the ordered list of video IDs currently in the test playlist.
 Skips the test on network/API failure."
   (condition-case err
       (mapcar (lambda (v) (cdr (assoc 'id v)))
-              (cdr (youtube-gt--fetch-all-videos
-                    youtube-gt-live-test/playlist-id)))
+              (cdr (vidiot-gt--fetch-all-videos
+                    vidiot-gt-live-test/playlist-id)))
     (error (ert-skip (format "Live fetch failed: %s" (error-message-string err))))))
 
-(defun youtube-gt-live-test--seed-row (index note1 note2 video-id title)
+(defun vidiot-gt-live-test--seed-row (index note1 note2 video-id title)
   "Build a table row string for a seeded old row."
   (format "| %-2s | %s | %s | %5s | %s | [[https://www.youtube.com/watch?v=%s][%s]] | %s |"
           index note1 note2 "0:00" "2000-01-01" video-id video-id title))
 
-(defun youtube-gt-live-test--parse-buffer-rows ()
+(defun vidiot-gt-live-test--parse-buffer-rows ()
   "Parse every table row in the current buffer and return them as alists."
   (save-excursion
     (goto-char (point-min))
@@ -70,21 +70,21 @@ Skips the test on network/API failure."
       (while (re-search-forward "^[[:space:]]*|" nil t)
         (let* ((line (buffer-substring-no-properties
                       (line-beginning-position) (line-end-position)))
-               (row (youtube-gt--parse-table-row line)))
+               (row (vidiot-gt--parse-table-row line)))
           (when row (push row rows)))
         (forward-line 1))
       (nreverse rows))))
 
-(defun youtube-gt-live-test--row-by-vid (rows)
+(defun vidiot-gt-live-test--row-by-vid (rows)
   "Index parsed ROWS by video-id."
   (mapcar (lambda (r) (cons (cdr (assoc 'video-id r)) r)) rows))
 
 ;;; Tests
 
-(ert-deftest youtube-gt-live-test/fetch-shape ()
+(ert-deftest vidiot-gt-live-test/fetch-shape ()
   "The live playlist fetch returns well-formed video alists."
-  (youtube-gt-live-test--require-key)
-  (let* ((result (youtube-gt--fetch-all-videos youtube-gt-live-test/playlist-id))
+  (vidiot-gt-live-test--require-key)
+  (let* ((result (vidiot-gt--fetch-all-videos vidiot-gt-live-test/playlist-id))
          (videos (cdr result)))
     (should (>= (length videos) 1))
     ;; A complete fetch reports an exact total.
@@ -97,28 +97,28 @@ Skips the test on network/API failure."
       (should (string-match-p "^https://www\\.youtube\\.com/watch\\?v="
                               (cdr (assoc 'url v)))))))
 
-(ert-deftest youtube-gt-live-test/mutation-preserves-annotations ()
+(ert-deftest vidiot-gt-live-test/mutation-preserves-annotations ()
   "Pre-seed 2 rows with notes; after live update, notes must persist on those IDs."
-  (youtube-gt-live-test--require-key)
-  (let* ((ids (youtube-gt-live-test--fetch-ids))
+  (vidiot-gt-live-test--require-key)
+  (let* ((ids (vidiot-gt-live-test--fetch-ids))
          (_ (when (< (length ids) 3)
               (ert-skip "playlist too small for mutation test")))
          (vid-a (nth 0 ids))
          (vid-b (nth 2 ids)))
-    (cl-letf (((symbol-function 'youtube-gt--fetch-all-videos)
-               (let ((fetched (cdr (youtube-gt--fetch-all-videos
-                                    youtube-gt-live-test/playlist-id))))
+    (cl-letf (((symbol-function 'vidiot-gt--fetch-all-videos)
+               (let ((fetched (cdr (vidiot-gt--fetch-all-videos
+                                    vidiot-gt-live-test/playlist-id))))
                  (lambda (_id &rest _) (cons (length fetched) fetched)))))
       (with-temp-buffer
         (org-mode)
-        (insert "#+YOUTUBE-GT_LIST: " youtube-gt-live-test/playlist-url "\n")
-        (insert (youtube-gt-live-test--seed-row "0" "watched" "important"
+        (insert "#+VIDIOT-GT_LIST: " vidiot-gt-live-test/playlist-url "\n")
+        (insert (vidiot-gt-live-test--seed-row "0" "watched" "important"
                                                 vid-a "seed-title-a") "\n")
-        (insert (youtube-gt-live-test--seed-row "2" "todo" "review"
+        (insert (vidiot-gt-live-test--seed-row "2" "todo" "review"
                                                 vid-b "seed-title-b") "\n")
-        (youtube-gt-update-all)
-        (let* ((rows (youtube-gt-live-test--parse-buffer-rows))
-               (by-vid (youtube-gt-live-test--row-by-vid rows)))
+        (vidiot-gt-update-all)
+        (let* ((rows (vidiot-gt-live-test--parse-buffer-rows))
+               (by-vid (vidiot-gt-live-test--row-by-vid rows)))
           (should (equal (length rows) (length ids)))
           (let ((a (cdr (assoc vid-a by-vid))))
             (should a)
@@ -129,29 +129,29 @@ Skips the test on network/API failure."
             (should (equal (cdr (assoc 'note1 b)) "todo"))
             (should (equal (cdr (assoc 'note2 b)) "review"))))))))
 
-(ert-deftest youtube-gt-live-test/removed-video-keeps-index ()
+(ert-deftest vidiot-gt-live-test/removed-video-keeps-index ()
   "A seeded video absent from the playlist is preserved with its own index
 and its note intact."
-  (youtube-gt-live-test--require-key)
-  (let* ((ids (youtube-gt-live-test--fetch-ids))
+  (vidiot-gt-live-test--require-key)
+  (let* ((ids (vidiot-gt-live-test--fetch-ids))
          (_ (when (< (length ids) 1)
               (ert-skip "playlist empty")))
          (kept-vid (nth 0 ids))
-         (gone-vid youtube-gt-live-test/foreign-video-id))
-    (cl-letf (((symbol-function 'youtube-gt--fetch-all-videos)
-               (let ((fetched (cdr (youtube-gt--fetch-all-videos
-                                    youtube-gt-live-test/playlist-id))))
+         (gone-vid vidiot-gt-live-test/foreign-video-id))
+    (cl-letf (((symbol-function 'vidiot-gt--fetch-all-videos)
+               (let ((fetched (cdr (vidiot-gt--fetch-all-videos
+                                    vidiot-gt-live-test/playlist-id))))
                  (lambda (_id &rest _) (cons (length fetched) fetched)))))
       (with-temp-buffer
         (org-mode)
-        (insert "#+YOUTUBE-GT_LIST: " youtube-gt-live-test/playlist-url "\n")
-        (insert (youtube-gt-live-test--seed-row "0" "still-here" ""
+        (insert "#+VIDIOT-GT_LIST: " vidiot-gt-live-test/playlist-url "\n")
+        (insert (vidiot-gt-live-test--seed-row "0" "still-here" ""
                                                 kept-vid "seed-kept") "\n")
-        (insert (youtube-gt-live-test--seed-row "99" "keepthis" "was-here"
+        (insert (vidiot-gt-live-test--seed-row "99" "keepthis" "was-here"
                                                 gone-vid "seed-gone") "\n")
-        (youtube-gt-update-all)
-        (let* ((rows (youtube-gt-live-test--parse-buffer-rows))
-               (by-vid (youtube-gt-live-test--row-by-vid rows)))
+        (vidiot-gt-update-all)
+        (let* ((rows (vidiot-gt-live-test--parse-buffer-rows))
+               (by-vid (vidiot-gt-live-test--row-by-vid rows)))
           ;; Row for the foreign video is still in the buffer, keeping the
           ;; index it was seeded with and its annotation intact.
           (let ((gone (cdr (assoc gone-vid by-vid))))
@@ -166,11 +166,11 @@ and its note intact."
             (should (string-match-p "\\`[0-9]+\\'" (cdr (assoc 'index kept))))
             (should (equal (cdr (assoc 'note1 kept)) "still-here"))))))))
 
-(ert-deftest youtube-gt-live-test/partial-seed-fills-missing ()
+(ert-deftest vidiot-gt-live-test/partial-seed-fills-missing ()
   "User pre-seeded only the tail of the playlist; update must fill in the head
 without losing the tail annotations."
-  (youtube-gt-live-test--require-key)
-  (let* ((ids (youtube-gt-live-test--fetch-ids))
+  (vidiot-gt-live-test--require-key)
+  (let* ((ids (vidiot-gt-live-test--fetch-ids))
          (n (length ids))
          (_ (when (< n 4)
               (ert-skip "playlist too small for partial-seed test")))
@@ -178,22 +178,22 @@ without losing the tail annotations."
          ;; adapted to whatever the playlist length is).
          (tail-a (nth (- n 2) ids))
          (tail-b (nth (- n 1) ids)))
-    (cl-letf (((symbol-function 'youtube-gt--fetch-all-videos)
-               (let ((fetched (cdr (youtube-gt--fetch-all-videos
-                                    youtube-gt-live-test/playlist-id))))
+    (cl-letf (((symbol-function 'vidiot-gt--fetch-all-videos)
+               (let ((fetched (cdr (vidiot-gt--fetch-all-videos
+                                    vidiot-gt-live-test/playlist-id))))
                  (lambda (_id &rest _) (cons (length fetched) fetched)))))
       (with-temp-buffer
         (org-mode)
-        (insert "#+YOUTUBE-GT_LIST: " youtube-gt-live-test/playlist-url "\n")
-        (insert (youtube-gt-live-test--seed-row
+        (insert "#+VIDIOT-GT_LIST: " vidiot-gt-live-test/playlist-url "\n")
+        (insert (vidiot-gt-live-test--seed-row
                  (number-to-string (- n 2)) "tail-note-a" ""
                  tail-a "seed-tail-a") "\n")
-        (insert (youtube-gt-live-test--seed-row
+        (insert (vidiot-gt-live-test--seed-row
                  (number-to-string (- n 1)) "tail-note-b" "second"
                  tail-b "seed-tail-b") "\n")
-        (youtube-gt-update-all)
-        (let* ((rows (youtube-gt-live-test--parse-buffer-rows))
-               (by-vid (youtube-gt-live-test--row-by-vid rows)))
+        (vidiot-gt-update-all)
+        (let* ((rows (vidiot-gt-live-test--parse-buffer-rows))
+               (by-vid (vidiot-gt-live-test--row-by-vid rows)))
           ;; All playlist videos are now in the buffer.
           (should (equal (length rows) n))
           (dolist (id ids)
@@ -211,18 +211,18 @@ without losing the tail annotations."
             (should (equal (cdr (assoc 'note1 head)) ""))
             (should (equal (cdr (assoc 'note2 head)) ""))))))))
 
-(ert-deftest youtube-gt-live-test/min-length-directive ()
+(ert-deftest vidiot-gt-live-test/min-length-directive ()
   "`:min-length=N' keeps only videos whose duration is at least N minutes,
 preserves the videos' original playlist positions as indices, and drops
 any video whose duration is unknown."
-  (youtube-gt-live-test--require-key)
+  (vidiot-gt-live-test--require-key)
   (let* ((videos (condition-case err
-                     (cdr (youtube-gt--fetch-all-videos
-                           youtube-gt-live-test/playlist-id))
+                     (cdr (vidiot-gt--fetch-all-videos
+                           vidiot-gt-live-test/playlist-id))
                    (error (ert-skip
                            (format "Live fetch failed: %s"
                                    (error-message-string err))))))
-         (durations (mapcar #'youtube-gt--video-duration-seconds videos))
+         (durations (mapcar #'vidiot-gt--video-duration-seconds videos))
          (_ (when (or (< (length videos) 3)
                       (seq-some #'null durations))
               (ert-skip "playlist too small or has unknown durations")))
@@ -234,18 +234,18 @@ any video whose duration is unknown."
          (expected-survivors
           (cl-loop for v in videos
                    for i from 0
-                   for secs = (youtube-gt--video-duration-seconds v)
+                   for secs = (vidiot-gt--video-duration-seconds v)
                    when (and secs (>= secs (* 60 threshold-min)))
                    collect (cons i (cdr (assoc 'id v))))))
-    (cl-letf (((symbol-function 'youtube-gt--fetch-all-videos)
+    (cl-letf (((symbol-function 'vidiot-gt--fetch-all-videos)
                (lambda (_id &rest _) (cons (length videos) videos))))
       (with-temp-buffer
         (org-mode)
-        (insert (format "#+YOUTUBE-GT_LIST: %s:min-length=%d\n"
-                        youtube-gt-live-test/playlist-url threshold-min))
+        (insert (format "#+VIDIOT-GT_LIST: %s:min-length=%d\n"
+                        vidiot-gt-live-test/playlist-url threshold-min))
         (goto-char (point-min))
-        (youtube-gt-update-at-point)
-        (let* ((rows (youtube-gt-live-test--parse-buffer-rows))
+        (vidiot-gt-update-at-point)
+        (let* ((rows (vidiot-gt-live-test--parse-buffer-rows))
                (got (mapcar (lambda (r)
                               (cons (string-to-number (cdr (assoc 'index r)))
                                     (cdr (assoc 'video-id r))))
@@ -253,27 +253,27 @@ any video whose duration is unknown."
           (should (equal (length rows) (length expected-survivors)))
           (should (equal got expected-survivors)))))))
 
-(ert-deftest youtube-gt-live-test/offset-directive ()
+(ert-deftest vidiot-gt-live-test/offset-directive ()
   "`:offset=N' skips the first N videos and starts the index at N."
-  (youtube-gt-live-test--require-key)
-  (let* ((ids (youtube-gt-live-test--fetch-ids))
+  (vidiot-gt-live-test--require-key)
+  (let* ((ids (vidiot-gt-live-test--fetch-ids))
          (n (length ids))
          (offset 2)
          (_ (when (<= n offset)
               (ert-skip "playlist too small for offset test"))))
-    (cl-letf (((symbol-function 'youtube-gt--fetch-all-videos)
-               (let ((fetched (cdr (youtube-gt--fetch-all-videos
-                                    youtube-gt-live-test/playlist-id))))
+    (cl-letf (((symbol-function 'vidiot-gt--fetch-all-videos)
+               (let ((fetched (cdr (vidiot-gt--fetch-all-videos
+                                    vidiot-gt-live-test/playlist-id))))
                  (lambda (_id &rest _) (cons (length fetched) fetched)))))
       (with-temp-buffer
         (org-mode)
-        (insert (format "#+YOUTUBE-GT_LIST: %s:offset=%d\n"
-                        youtube-gt-live-test/playlist-url offset))
-        (youtube-gt-update-all)
-        (let* ((rows (youtube-gt-live-test--parse-buffer-rows))
+        (insert (format "#+VIDIOT-GT_LIST: %s:offset=%d\n"
+                        vidiot-gt-live-test/playlist-url offset))
+        (vidiot-gt-update-all)
+        (let* ((rows (vidiot-gt-live-test--parse-buffer-rows))
                (first-index (cdr (assoc 'index (car rows)))))
           (should (equal (length rows) (- n offset)))
           (should (equal first-index (number-to-string offset))))))))
 
-(provide 'youtube-gt-live-test)
-;;; youtube-gt-live-test.el ends here
+(provide 'vidiot-gt-live-test)
+;;; vidiot-gt-live-test.el ends here
