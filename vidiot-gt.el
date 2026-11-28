@@ -152,6 +152,31 @@ the handle with its leading `@', or nil when URL is not a channel URL."
   (when (string-match "youtube\\.com/@\\([A-Za-z0-9_.-]+\\)" url)
     (concat "@" (substring-no-properties (match-string 1 url)))))
 
+(defconst vidiot-gt--channel-tab-prefixes
+  '(("videos" . "UULF")
+    ("streams" . "UULV")
+    ("shorts" . "UUSH"))
+  "Playlist ID prefix for each channel tab, keyed by the tab's URL segment.
+YouTube keeps one playlist per tab of a channel, named like the
+uploads playlist but with a longer prefix: `UULF' holds the videos,
+without shorts or live streams, `UULV' the live streams and `UUSH'
+the shorts.")
+
+(defun vidiot-gt--channel-tab-playlist-id (uploads-id url)
+  "Return the playlist ID for the channel tab that URL names.
+UPLOADS-ID is the channel's uploads playlist (`UU' followed by the
+channel ID), which holds every upload.  When URL is a channel URL
+ending in one of the tabs in `vidiot-gt--channel-tab-prefixes',
+return that tab's playlist; otherwise return UPLOADS-ID."
+  (let ((prefix (when (string-match
+                       "youtube\\.com/@[A-Za-z0-9_.-]+/\\([a-z]+\\)\\(?:[/?#]\\|\\'\\)"
+                       url)
+                  (cdr (assoc (match-string 1 url)
+                              vidiot-gt--channel-tab-prefixes)))))
+    (if prefix
+        (concat prefix (substring uploads-id 2))
+      uploads-id)))
+
 (defun vidiot-gt--extract-video-id (url)
   "Extract video ID from YouTube URL."
   (when (string-match "watch\\?v=\\([^&]+\\)" url)
@@ -782,7 +807,9 @@ Signal `user-error' when the directive is malformed."
         ;; If we have a channel handle, fetch its uploads playlist ID
         (when (and channel-handle (not playlist-id))
           (message "Fetching channel info for %s..." channel-handle)
-          (setq playlist-id (vidiot-gt--fetch-uploads-playlist-id channel-handle)))
+          (setq playlist-id (vidiot-gt--channel-tab-playlist-id
+                             (vidiot-gt--fetch-uploads-playlist-id channel-handle)
+                             url)))
 
         (unless playlist-id
           (error "Could not extract playlist ID or channel handle from: %s" url))

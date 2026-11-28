@@ -47,6 +47,52 @@
   (should (null (vidiot-gt--extract-channel-handle
                  "https://www.youtube.com/playlist?list=PLABC"))))
 
+(ert-deftest vidiot-gt-test/channel-tab-playlist-id ()
+  "Each channel tab maps to its own playlist; anything else keeps the uploads."
+  (should (equal (vidiot-gt--channel-tab-playlist-id
+                  "UUabc" "https://www.youtube.com/@someone/videos")
+                 "UULFabc"))
+  (should (equal (vidiot-gt--channel-tab-playlist-id
+                  "UUabc" "https://www.youtube.com/@someone/streams")
+                 "UULVabc"))
+  (should (equal (vidiot-gt--channel-tab-playlist-id
+                  "UUabc" "https://www.youtube.com/@someone/shorts/")
+                 "UUSHabc"))
+  (should (equal (vidiot-gt--channel-tab-playlist-id
+                  "UUabc" "https://www.youtube.com/@someone")
+                 "UUabc"))
+  (should (equal (vidiot-gt--channel-tab-playlist-id
+                  "UUabc" "https://www.youtube.com/@someone/playlists")
+                 "UUabc"))
+  (should (equal (vidiot-gt--channel-tab-playlist-id
+                  "UUabc" "https://www.youtube.com/@someone/videosx")
+                 "UUabc")))
+
+(ert-deftest vidiot-gt-test/channel-tab-playlists-are-uploads-playlists ()
+  "Tab playlists are ordered newest-first, so `:since' may stop early on them."
+  (dolist (prefix '("UULF" "UULV" "UUSH"))
+    (should (vidiot-gt--uploads-playlist-p (concat prefix "abc")))))
+
+(ert-deftest vidiot-gt-test/update-fetches-the-tab-named-in-the-url ()
+  "A channel URL fetches the playlist of the tab it names."
+  (dolist (case '(("https://www.youtube.com/@someone/streams" . "UULVabc")
+                  ("https://www.youtube.com/@someone/videos" . "UULFabc")
+                  ("https://www.youtube.com/@someone" . "UUabc")))
+    (let ((requested nil))
+      (cl-letf (((symbol-function 'vidiot-gt--fetch-uploads-playlist-id)
+                 (lambda (_handle) "UUabc"))
+                ((symbol-function 'vidiot-gt--fetch-all-videos)
+                 (lambda (id &rest _)
+                   (push id requested)
+                   (vidiot-gt-test--fetch-result
+                    (vidiot-gt-test--fake-fetched '("v1"))))))
+        (with-temp-buffer
+          (org-mode)
+          (insert "#+VIDIOT-GT_LIST: " (car case) "\n")
+          (goto-char (point-min))
+          (vidiot-gt-update-at-point)
+          (should (equal requested (list (cdr case)))))))))
+
 (ert-deftest vidiot-gt-test/extract-video-id ()
   (should (equal (vidiot-gt--extract-video-id
                   "https://www.youtube.com/watch?v=abc123")

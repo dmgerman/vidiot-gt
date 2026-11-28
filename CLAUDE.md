@@ -17,7 +17,8 @@ An Emacs package for managing YouTube playlist information in org-mode files. Us
 ## Key Features
 
 - Fetches playlist data via YouTube Data API v3
-- Channel URL support (`@username` format) to fetch all uploads
+- Channel URL support (`@username` format): all uploads, or only the
+  `/videos`, `/streams` or `/shorts` tab
 - Generates formatted org-mode tables with video metadata
 - Preserves manual notes across updates
 - Keeps annotated rows that leave the fetch, with the index they had
@@ -51,7 +52,8 @@ vidiot-gt/
 #+VIDIOT-GT_LIST: https://www.youtube.com/playlist?list=PLAYLIST_ID
 #+VIDIOT-GT_LIST: https://www.youtube.com/playlist?list=PLAYLIST_ID:offset=50
 
-# Channel URL (fetches all uploads)
+# Channel URL: the tab selects the uploads (/videos, /streams, /shorts;
+# no tab = every upload)
 #+VIDIOT-GT_LIST: https://www.youtube.com/@username/videos
 #+VIDIOT-GT_LIST: https://www.youtube.com/@username/videos:offset=100
 
@@ -145,9 +147,10 @@ produces correct output.
 - Absolute index of the first fetched video is `TOTAL - (length VIDEOS)`,
   floored at 0.
 - `:since` early-stops **only** on uploads playlists (ID prefix `UU`,
-  see `vidiot-gt--uploads-playlist-p`). A manually ordered playlist can
-  list an old video before a recent one, so every page of one is
-  fetched.
+  see `vidiot-gt--uploads-playlist-p`); the per-tab playlists
+  (`UULF`, `UULV`, `UUSH`) share the prefix and are also
+  newest-first.  A manually ordered playlist can list an old video
+  before a recent one, so every page of one is fetched.
 
 ### Update Flow Notes
 
@@ -192,6 +195,7 @@ produces correct output.
 | `vidiot-gt--extract-playlist-id` | Extract playlist ID from URL |
 | `vidiot-gt--extract-channel-handle` | Extract @handle from channel URL |
 | `vidiot-gt--fetch-uploads-playlist-id` | Get uploads playlist ID for a channel |
+| `vidiot-gt--channel-tab-playlist-id` | Uploads ID → the playlist of the URL's tab (`UULF` videos, `UULV` streams, `UUSH` shorts) |
 | `vidiot-gt--uploads-playlist-p` | Is this ID a channel's uploads playlist (`UU` prefix)? |
 | `vidiot-gt--chunk-list` | Split list into chunks (for API batching) |
 | `vidiot-gt--fetch-durations` | Duration alist for a batch of video IDs |

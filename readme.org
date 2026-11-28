@@ -130,7 +130,7 @@ playlist URL or channel URL:
 ,#+VIDIOT-GT_LIST: https://www.youtube.com/playlist?list=PLPdNX2arS9MYUGoIp0qogtHZ3fXu46GQt
 #+end_src
 
-*Channel URL (all uploads):*
+*Channel URL:*
 
 #+begin_src org
 ,* Channel Videos
@@ -138,7 +138,17 @@ playlist URL or channel URL:
 ,#+VIDIOT-GT_LIST: https://www.youtube.com/@mynameisandong/videos
 #+end_src
 
-This fetches all uploaded videos from the channel's uploads playlist.
+The tab at the end of the URL selects which uploads are fetched:
+
+| URL ends in       | Fetches                                 |
+|-------------------+-----------------------------------------|
+| =/videos=         | videos, without shorts or live streams  |
+| =/streams=        | live streams                            |
+| =/shorts=         | shorts                                  |
+| no tab, or another | every upload (videos, streams, shorts) |
+
+YouTube keeps a playlist for each of these tabs, so selecting a tab
+costs nothing extra.
 
 *Optional parameters*
 
