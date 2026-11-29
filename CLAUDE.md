@@ -360,6 +360,7 @@ like a new row.
 | Column (header name) | Content |
 |--------|---------|
 | `#` | Video position (0 = the oldest video); rows are shown newest first |
+| `status` | The user's status: w watched, i ignore, p in progress, l later, d dropped, f favourite |
 | `date`, `notes` | The user columns, named by `vidiot-gt-user-column-names`, preserved on update |
 | `type` | `video` or `stream`, from `liveStreamingDetails` in the videos call |
 | `duration` | Video length (HH:MM:SS or MM:SS) |
@@ -368,6 +369,20 @@ like a new row.
 | `title` | Video title |
 
 Summaries start with `source` and `keyword` instead of `#`.
+
+### Status
+
+A `status` field (format code `%S`, header `status`, default formats
+`%# %S %n ...` and `%s %k %S %n ...`): user's decisions 2026-11-29.
+Rows carry `(status . STRING)`; `vidiot-gt--status-code` maps w i p l
+d f (any case) to a meaning, other text has none.  A status counts as
+an annotation (`vidiot-gt--row-annotated-p`), is carried by
+`vidiot-gt--merge-rows`, and travels between summaries and lists with
+the notes (`vidiot-gt--row-notes` returns status + notes,
+`vidiot-gt--with-notes` sets both).  A format may leave out %S, but
+`vidiot-gt--check-note-columns` (given the table's fields) refuses a
+table with a status in such a format.  vidiot-gt never removes rows by
+status; summaries may filter by it (emacs-6ct).
 
 ### Formats and questions
 

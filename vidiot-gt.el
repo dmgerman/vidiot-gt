@@ -100,7 +100,7 @@ The directive should be followed by a colon and URL in org files."
   :group 'vidiot-gt)
 
 (defconst vidiot-gt--builtin-column-names
-  '("#" "source" "keyword" "type" "duration" "published" "video" "title")
+  '("#" "source" "keyword" "status" "type" "duration" "published" "video" "title")
   "The names of vidiot-gt's own columns.")
 
 (defcustom vidiot-gt-user-column-names '("date" "notes")
@@ -123,9 +123,9 @@ one of vidiot-gt's own column names."
                   (mapconcat #'identity clash ", ")))
     (length vidiot-gt-user-column-names)))
 
-(defcustom vidiot-gt-list-format "%# %n %t %l %d %v %T"
+(defcustom vidiot-gt-list-format "%# %S %n %t %l %d %v %T"
   "The columns of list tables, as field codes in order.
-%# index, %s source, %k keyword, %n the note columns, %t type,
+%# index, %s source, %k keyword, %S status, %n the note columns, %t type,
 %l duration, %d date, %v video link, %T title.  A field a list does
 not have (such as %k) is an empty column.  The format must hold %v,
 %#, and %n unless `vidiot-gt-user-column-names' is nil.  A directive's
@@ -133,7 +133,7 @@ not have (such as %k) is an empty column.  The format must hold %v,
   :type 'string
   :group 'vidiot-gt)
 
-(defcustom vidiot-gt-summary-format "%s %k %n %t %l %d %v %T"
+(defcustom vidiot-gt-summary-format "%s %k %S %n %t %l %d %v %T"
   "The columns of summary tables, as field codes in order.
 The codes are those of `vidiot-gt-list-format'; a summary needs %v,
 and %n unless `vidiot-gt-user-column-names' is nil.  A summary's `:format'
@@ -692,14 +692,16 @@ down the file and delete it."
           (forward-line 1))
         (cons start (point))))))
 
-(defun vidiot-gt--make-row (index keyword notes type duration published url title)
+(defun vidiot-gt--make-row (index keyword notes type duration published url title
+                                 &optional status)
   "Return a table row alist from its cells.
 INDEX is the first cell (a summary's source link), NOTES a list, TYPE,
-DURATION, PUBLISHED and TITLE strings.  KEYWORD is nil for a list row
-\(which has no keyword cell).  The video ID is read from URL, an org
-link to the video."
+DURATION, PUBLISHED, TITLE and STATUS strings.  KEYWORD is nil for a
+list row (which has no keyword cell).  The video ID is read from URL,
+an org link to the video."
   `((index . ,index)
     ,@(when keyword `((keyword . ,keyword)))
+    (status . ,(or status ""))
     (notes . ,notes)
     (type . ,(or type ""))
     (duration . ,duration)
@@ -760,7 +762,7 @@ That is one of its own columns, or one of `vidiot-gt-user-column-names'."
       (member name vidiot-gt-user-column-names)))
 
 (defconst vidiot-gt--format-codes
-  '(("%#" . index) ("%s" . source) ("%k" . keyword) ("%n" . notes)
+  '(("%#" . index) ("%s" . source) ("%k" . keyword) ("%S" . status) ("%n" . notes)
     ("%t" . type) ("%l" . duration) ("%d" . date) ("%v" . video) ("%T" . title))
   "The field codes of a table format, and the field each names.")
 
@@ -801,7 +803,7 @@ columns), or a list's index (%#)."
 (defun vidiot-gt--field-names (field)
   "Return the header names of the columns of FIELD."
   (pcase field
-    ('index '("#")) ('source '("source")) ('keyword '("keyword"))
+    ('index '("#")) ('source '("source")) ('keyword '("keyword")) ('status '("status"))
     ('notes (copy-sequence vidiot-gt-user-column-names))
     ('type '("type")) ('duration '("duration")) ('date '("published"))
     ('video '("video")) ('title '("title"))))
@@ -834,7 +836,8 @@ In a SUMMARY row the first cell is the source; in a list row, the index."
                          (funcall get "duration")
                          (funcall get "published")
                          (funcall get "video")
-                         (funcall get "title"))))
+                         (funcall get "title")
+                         (funcall get "status"))))
 
 (defvar vidiot-gt--answers nil
   "The questions the user answered yes to for the update being done.
@@ -1013,6 +1016,7 @@ agreed to read the table by the format and keep them."
 (defun vidiot-gt--video-to-row (index video)
   "Convert VIDEO alist to table row alist with INDEX."
   (list (cons 'index (number-to-string index))
+        (cons 'status "")
         (cons 'notes (make-list (vidiot-gt--user-column-count) ""))
         (cons 'type (or (cdr (assoc 'type video)) ""))
         (cons 'duration (vidiot-gt--format-duration (cdr (assoc 'duration video))))
@@ -1042,6 +1046,7 @@ the notes are padded to the number of user columns."
                          ('index (list (unless summary (funcall get 'index))))
                          ('source (list (when summary (funcall get 'index))))
                          ('keyword (list (funcall get 'keyword)))
+                         ('status (list (funcall get 'status)))
                          ('notes (copy-sequence (vidiot-gt--pad-notes (funcall get 'notes))))
                          ('type (list (funcall get 'type)))
                          ('duration (list (funcall get 'duration)))
@@ -1052,18 +1057,34 @@ the notes are padded to the number of user columns."
              " | ")
             " |")))
 
+(defun vidiot-gt--status-code (status)
+  "Return the meaning of STATUS, a status cell, or nil when it has none.
+Upper and lower case are alike: w watched, i ignore, p in progress,
+l later, d dropped, f favourite.  Other text is kept, with no meaning."
+  (pcase (downcase (string-trim (or status "")))
+    ("w" 'watched) ("i" 'ignore) ("p" 'in-progress)
+    ("l" 'later) ("d" 'dropped) ("f" 'favourite)))
+
 (defun vidiot-gt--row-annotated-p (row)
-  "Return non-nil when any of ROW's notes is not empty.
+  "Return non-nil when ROW has a status, or any of its notes is not empty.
 Annotations are the user's signal that a row is worth keeping, with
 the index it already has, even after it falls out of the current
 fetch (via any of the directive filters, or removal from the
 playlist)."
-  (seq-some (lambda (note) (not (string-empty-p note)))
-            (cdr (assoc 'notes row))))
+  (seq-some (lambda (mark) (and mark (not (string-empty-p mark))))
+            (cons (cdr (assoc 'status row)) (cdr (assoc 'notes row)))))
 
-(defun vidiot-gt--check-note-columns (rows label)
+(defun vidiot-gt--check-note-columns (rows label &optional fields)
   "Signal `user-error' when ROWS have more notes than there are user columns.
-LABEL names their table in the message."
+Also when FIELDS, the table's format, leave out the status while a row
+has one: writing the table would lose it.  LABEL names their table in
+the message."
+  (when (and fields
+             (not (memq 'status fields))
+             (seq-some (lambda (row) (not (string-empty-p (or (cdr (assoc 'status row)) ""))))
+                       rows))
+    (user-error "vidiot-gt: %s: rows have a status, but the table's format has no %%S; add it, or the statuses would be lost"
+                label))
   (let ((widest (seq-reduce (lambda (most row)
                               (max most (length (cdr (assoc 'notes row)))))
                             rows 0)))
@@ -1119,8 +1140,10 @@ fetched ones instead of after all of them."
              (new-row (cdr new-pair))
              (old-row (cdr (assoc video-id old-by-id))))
         (when old-row
-          ;; Preserve manual notes
-          (setcdr (assoc 'notes new-row) (cdr (assoc 'notes old-row))))
+          ;; Preserve the user's marks: the status and the notes
+          (setcdr (assoc 'notes new-row) (cdr (assoc 'notes old-row)))
+          (when (assoc 'status new-row)
+            (setcdr (assoc 'status new-row) (or (cdr (assoc 'status old-row)) ""))))
         ;; And a rule line the old row had next to it.
         (push (if (and old-row (assoc 'rule-newer old-row) (not (assoc 'rule-newer new-row)))
                   (append new-row (list (cons 'rule-newer t)))
@@ -1918,7 +1941,8 @@ background version."
               vidiot-gt--answers)))
       (when plan
         (let* ((table (vidiot-gt--table-at-directive))
-               (_ (vidiot-gt--check-note-columns (cdr table) (vidiot-gt--plan-label plan)))
+               (_ (vidiot-gt--check-note-columns (cdr table) (vidiot-gt--plan-label plan)
+                                                 (vidiot-gt--table-fields nil (plist-get plan :format))))
                (uploads (unless (vidiot-gt--known-playlist-id plan)
                           (message "Fetching channel info for %s..." (plist-get plan :handle))
                           (vidiot-gt--fetch-uploads-playlist-id (plist-get plan :handle))))
@@ -1996,7 +2020,8 @@ Signal `user-error' when the directive is malformed or already updating."
                               (lambda ()
                                 (vidiot-gt--check-note-columns
                                  (cdr (vidiot-gt--table-at-directive))
-                                 (vidiot-gt--plan-label found)))
+                                 (vidiot-gt--plan-label found)
+                                 (vidiot-gt--table-fields nil (plist-get found :format))))
                               vidiot-gt--answers))
                        found)))
     (vidiot-gt--require-api-key)
@@ -2090,7 +2115,8 @@ the update are kept."
         (if (and (looking-at (vidiot-gt--directive-regexp))
                  (equal (string-trim (match-string 1)) (plist-get plan :body)))
             (let* ((table (vidiot-gt--table-at-directive))
-                   (_ (vidiot-gt--check-note-columns (cdr table) (vidiot-gt--plan-label plan)))
+                   (_ (vidiot-gt--check-note-columns (cdr table) (vidiot-gt--plan-label plan)
+                                                     (vidiot-gt--table-fields nil (plist-get plan :format))))
                    (result (vidiot-gt--final-rows plan options (cdr table) fetched)))
               (vidiot-gt--write-update
                (append (list :learned-channel-id (plist-get options :learned-channel-id))
@@ -2444,15 +2470,20 @@ table BOUNDS and its ROWS.  Malformed directives are skipped."
                  (vidiot-gt--directive-regexp) (car scope) (cdr scope)))))
 
 (defun vidiot-gt--row-notes (row)
-  "Return ROW's notes, padded to the number of user columns."
-  (vidiot-gt--pad-notes (cdr (assoc 'notes row))))
+  "Return the status of ROW followed by its notes, padded to the user columns.
+The status travels between a summary and its lists as the notes do."
+  (cons (or (cdr (assoc 'status row)) "")
+        (vidiot-gt--pad-notes (cdr (assoc 'notes row)))))
 
-(defun vidiot-gt--with-notes (row notes)
-  "Return ROW with its notes replaced by NOTES."
+(defun vidiot-gt--with-notes (row marks)
+  "Return ROW with its status and notes replaced.
+The new ones come from the list MARKS, a status followed by the notes,
+as `vidiot-gt--row-notes' returns them."
   (mapcar (lambda (cell)
-            (if (eq (car cell) 'notes)
-                (cons 'notes notes)
-              (cons (car cell) (cdr cell))))
+            (pcase (car cell)
+              ('status (cons 'status (car marks)))
+              ('notes (cons 'notes (cdr marks)))
+              (_ (cons (car cell) (cdr cell)))))
           row))
 
 (defun vidiot-gt--with-source-cell (row cell)
@@ -2532,7 +2563,8 @@ summary before anything is written."
   (vidiot-gt--check-note-columns rows "the summary")
   (mapc (lambda (source)
           (vidiot-gt--check-note-columns (plist-get source :rows)
-                                         (plist-get source :label)))
+                                         (plist-get source :label)
+                                         (vidiot-gt--table-fields nil (plist-get source :format))))
         sources))
 
 (defun vidiot-gt--row-date-key (row)

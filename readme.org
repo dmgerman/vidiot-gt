@@ -502,14 +502,15 @@ Every table starts with a header row naming its columns, and a
 separator:
 
 #+begin_src org
-| #   | date | notes | type   | duration | published  | video        | title          |
-|-----+------+-------+--------+----------+------------+--------------+----------------|
-| 214 |      | X     | stream |  1:11:36 | 2026-11-28 | [[...][jCf]] | Yay Emacs 65   |
+| #   | status | date       | notes | type   | duration | published  | video        | title          |
+|-----+--------+------------+-------+--------+----------+------------+--------------+----------------|
+| 214 | w      | 2026-11-29 | fun   | stream |  1:11:36 | 2026-11-28 | [[...][jCf]] | Yay Emacs 65   |
 #+end_src
 
 | Column     | Description                                        | Example                   |
 |------------+----------------------------------------------------+---------------------------|
 | =#=        | Playlist position (0 = the oldest video)           | =0=, =1=, =19999=         |
+| =status=   | Yours: what you did with the video (see /Status/)  | =w=, =p=                  |
 | =date=, =notes= | Yours, named by =vidiot-gt-user-column-names= | =2026-11-29=, =fun=       |
 | =type=     | =video= or =stream= (a live stream, live or upcoming) | =stream=                  |
 | =duration= | Video length                                       | =7:13=, =1:23:45=         |
@@ -517,8 +518,32 @@ separator:
 | =video=    | Org link to the video, its ID as the label         | =[[https://...][abc123]]= |
 | =title=    | Video title                                        | =Video Title Here=        |
 
-A summary starts with =source= (the list, linked to its row there)
-and =keyword= instead of =#=.
+A summary starts with =source= (the list, linked to its row there),
+=keyword= and =status=, instead of =#= and =status=.
+
+** Status
+
+The =status= column is yours, to say what you did with each video:
+
+| Code     | Meaning                                     |
+|----------+---------------------------------------------|
+| =w=, =W= | watched                                     |
+| =i=, =I= | ignore: not going to watch it               |
+| =p=, =P= | in progress: started, not finished          |
+| =l=, =L= | later: queued on purpose                    |
+| =d=, =D= | dropped: started, and gave up               |
+| =f=, =F= | favourite                                   |
+
+Other text is kept, with no meaning.  A status keeps its row, as a
+note does, even after the video is no longer fetched; vidiot-gt never
+removes a row for its status (delete rows yourself if you want them
+gone: a refresh does not bring back a deleted video older than the
+last scrape, a =C-u= full scrape does).  A status written in a summary
+goes to the list's row as a note does: when the list's row has no
+status, else the summary row stays, marked.
+
+Tables written before the status column are read as they are and get
+it on their next update.
 
 ** Choosing the columns
 
@@ -528,14 +553,15 @@ code per column.
 | Code | Column     | Code | Column    |
 |------+------------+------+-----------|
 | =%#= | =#= (lists) | =%l= | =duration= |
+| =%S= | =status=    |      |            |
 | =%s= | =source= (summaries) | =%d= | =published= |
 | =%k= | =keyword= (summaries) | =%v= | =video= |
 | =%n= | your columns (=date=, =notes=) | =%T= | =title= |
 | =%t= | =type=     |      |           |
 
 #+begin_src elisp
-(setq vidiot-gt-list-format "%# %n %t %l %d %v %T")        ; Default
-(setq vidiot-gt-summary-format "%s %k %n %t %l %d %v %T")  ; Default
+(setq vidiot-gt-list-format "%# %S %n %t %l %d %v %T")        ; Default
+(setq vidiot-gt-summary-format "%s %k %S %n %t %l %d %v %T")  ; Default
 #+end_src
 
 A directive's =:format= sets one table's columns:
@@ -547,7 +573,8 @@ A directive's =:format= sets one table's columns:
 A field the table does not have (=%k= in a list) is an empty column.
 A format must keep =%v=, =%n= (unless =vidiot-gt-user-column-names= is nil)
 and, in lists, =%#=; otherwise it is refused, since those hold the
-video, your notes and the order.  Leaving out =%t=, =%l= or =%d= only
+video, your notes and the order.  It may leave out =%S=, but a table
+where a row has a status is then refused, so no status is lost.  Leaving out =%t=, =%l= or =%d= only
 hides them; rows kept by a refresh lose them until a =C-u= full
 scrape.
 
@@ -683,8 +710,8 @@ any list it reads, has too many note columns.
 See /Choosing the columns/ under /Table Format/.
 
 #+begin_src elisp
-(setq vidiot-gt-list-format "%# %n %t %l %d %v %T")        ; Default
-(setq vidiot-gt-summary-format "%s %k %n %t %l %d %v %T")  ; Default
+(setq vidiot-gt-list-format "%# %S %n %t %l %d %v %T")        ; Default
+(setq vidiot-gt-summary-format "%s %k %S %n %t %l %d %v %T")  ; Default
 #+end_src
 
 ** Summary Directive
