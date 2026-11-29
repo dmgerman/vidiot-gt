@@ -188,6 +188,7 @@ space).  Five parameters are recognized:
   quote it if it has spaces.
 - =:keyword=WORD= — the list's keyword, shown in its rows of
   summaries; one word.
+- =:format="..."= — this table's columns (see /Choosing the columns/).
 - =:channel-id=UC...= — the channel of a channel URL; written by
   vidiot-gt after its first lookup (see /Channel ID/ above).
 - =:scraped=TIME= — written by vidiot-gt, not by you: when the list
@@ -519,11 +520,68 @@ separator:
 A summary starts with =source= (the list, linked to its row there)
 and =keyword= instead of =#=.
 
+** Choosing the columns
+
+The format says which columns a table has, and in what order: one
+code per column.
+
+| Code | Column     | Code | Column    |
+|------+------------+------+-----------|
+| =%#= | =#= (lists) | =%l= | =duration= |
+| =%s= | =source= (summaries) | =%d= | =date= |
+| =%k= | =keyword= (summaries) | =%v= | =video= |
+| =%n= | the =note= columns | =%T= | =title= |
+| =%t= | =type=     |      |           |
+
+#+begin_src elisp
+(setq vidiot-gt-list-format "%# %n %t %l %d %v %T")        ; Default
+(setq vidiot-gt-summary-format "%s %k %n %t %l %d %v %T")  ; Default
+#+end_src
+
+A directive's =:format= sets one table's columns:
+
+#+begin_src org
+,#+VIDIOT-GT_LIST: https://www.youtube.com/@CBCNews/videos :format="%T %# %n %d %v"
+#+end_src
+
+A field the table does not have (=%k= in a list) is an empty column.
+A format must keep =%v=, =%n= (unless =vidiot-gt-user-columns= is 0)
+and, in lists, =%#=; otherwise it is refused, since those hold the
+video, your notes and the order.  Leaving out =%t=, =%l= or =%d= only
+hides them; rows kept by a refresh lose them until a =C-u= full
+scrape.
+
+Change the format, and the next update reads the table by its
+headings and writes it in the new format, notes included.
+
+** Headings
+
 Columns are found by their name in the header, so their order does
-not matter.  A header naming a column vidiot-gt does not know is
-refused with an error, and nothing is written, so a column you added
-is never dropped.  A table without a header (written before headers
-existed) is read by position, and gets a header on its next update.
+not matter, and a table without a header (written before headers
+existed) gets one on its next update.  When the headings do not match:
+
+- *A heading vidiot-gt does not know* (you renamed =note= to
+  =watched=): when the table has as many columns as the format, you
+  are asked whether to read it by the format's positions; yes keeps
+  your headings as they are.  You are asked on every update, until the
+  headings match.  When the columns differ from the format, it is an
+  error.
+- *A heading twice* (two =date= columns), or *a needed column
+  missing* (=video=, or =#= in a list): an error.
+- *A row with more cells than headings*: you are asked whether to drop
+  the extra cells.
+- *A first line that is not a video and has no separator line under
+  it*: an error, since headings need the separator.
+
+Questions come before any work: before fetching, and at the start of
+a background update.  Batch Emacs cannot ask, so there they are
+errors.  A summary that would rewrite such a list to copy a note asks
+too; no means the summary is not rebuilt.  On an error, or a no,
+nothing is written.
+
+Rule lines (=|---=) between rows are kept between the same two rows,
+in either order.  A rule above the first row or below the last one
+goes.
 Shorts count as videos.  A row that is not fetched again (an
 annotated row outside the window) keeps an empty type until a
 =C-u= full scrape.
@@ -615,6 +673,15 @@ is lost.  Remove the extra columns yourself (=M-x org-table-delete-column=)
 or raise the setting again.  =vidiot-gt-update-all= reports such a
 table and updates the others; a summary is not rebuilt while it, or
 any list it reads, has too many note columns.
+
+** Table Formats
+
+See /Choosing the columns/ under /Table Format/.
+
+#+begin_src elisp
+(setq vidiot-gt-list-format "%# %n %t %l %d %v %T")        ; Default
+(setq vidiot-gt-summary-format "%s %k %n %t %l %d %v %T")  ; Default
+#+end_src
 
 ** Summary Directive
 

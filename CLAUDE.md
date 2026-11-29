@@ -113,6 +113,7 @@ a line there plus a branch in `vidiot-gt--param-value-regexp` and
 | `:match=REGEXP` | regexp | Keep videos whose title matches, case-insensitively; quote if it has spaces |
 | `:channel-id=UC...` | channel | The channel of a channel URL; written after the first lookup; used instead of the handle, never checked against it |
 | `:type=video\|stream` | vtype | Keep only videos or only streams (lists and summaries) |
+| `:format="..."` | text | This table's columns (field codes, see `vidiot-gt-list-format`) |
 | `:keyword=WORD` | word | The list's keyword, shown in summaries (one word) |
 | `:reverse=t` | boolean | Show the table oldest first (default: newest first) |
 | `:scraped=TIME` | timestamp | Written by vidiot-gt after each successful update (local time with offset, `2026-11-28T10:53:44+09:00`; `...Z` also reads); the next update refreshes since then |
@@ -365,6 +366,38 @@ like a new row.
 | `title` | Video title |
 
 Summaries start with `source` and `keyword` instead of `#`.
+
+### Formats and questions
+
+`vidiot-gt-list-format` / `vidiot-gt-summary-format` (and a
+directive's `:format`) are field codes (`vidiot-gt--format-codes`),
+parsed by `vidiot-gt--parse-format` and checked by
+`vidiot-gt--format-fields` (needs %v, %n unless no note columns, %# in
+lists).  `vidiot-gt--row-to-string` writes a row's cells by fields;
+missing fields are empty.  Reading never uses the format except to
+interpret headings that do not match.
+
+Headings rules (user's decisions 2026-11-29) live in
+`vidiot-gt--effective-header`: unknown name + same column count as the
+format = question, then read by the format's names and keep the
+headings (`vidiot-gt--kept-header` at write time); unknown name +
+other count, a known name twice, a needed column missing = user-error.
+Extra cells in a row = question.  A bare first line without a
+separator = user-error (`vidiot-gt--check-has-heading`).  Rule lines:
+`vidiot-gt--mark-rules` puts `rule-newer` on the older of the two rows
+around a rule; `vidiot-gt--generate-table-string` writes a rule
+between two rows when the older has it; `vidiot-gt--merge-rows`
+carries it to the refetched row; summaries carry it by video id.
+
+Questions: reading signals `vidiot-gt-question` unless the question is
+in `vidiot-gt--answers` (dynamically bound; `all` in tests).  Entry
+points call `vidiot-gt--gather-answers` with a read-only check before
+any work (sync update, `vidiot-gt--start-update`, a summary rebuild,
+`update-all` for each summary), ask with `vidiot-gt--ask` (refuses in
+batch), and bind the answers for the work; background jobs keep them
+in the plan (`:answers`), waiting summaries on their overlay.  Nothing
+is remembered between updates (user: fixing headings is the user's
+job).
 
 ### Headers
 
