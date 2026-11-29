@@ -6,13 +6,11 @@ An Emacs package for managing YouTube playlist information in org-mode files. Us
 
 ## CRITICAL: Git Commit Policy
 
-**NEVER COMMIT CHANGES TO GIT**
-
-- Claude Code is **FORBIDDEN** from creating git commits
-- All commits must be made by the user explicitly
-- This applies to ALL changes, no exceptions
-- If you think changes should be committed, tell the user but DO NOT commit
-- The user will review and commit changes when ready
+The superproject's CLAUDE.md (`~/.emacs.d/CLAUDE.md`) governs commits
+here.  Claude commits in this module only for a bead the user has
+approved, and only that bead's changes (user, 2026-11-28); otherwise
+it reports the changes as ready and does not commit.  No attribution
+trailers.  Approval to commit is not approval to push.
 
 ## Key Features
 
