@@ -697,18 +697,18 @@ rows in is tested on its own (see `vidiot-gt-test/list-is-newest-first')."
   (vidiot-gt--sort-rows (vidiot-gt-test--parsed-rows)))
 
 (defun vidiot-gt-test--parsed-rows ()
-  "Parse every table row in the current buffer as alists, in buffer order."
+  "Parse every table row in the current buffer as alists, in buffer order.
+Each table is read as vidiot-gt reads it, so header rows are not rows."
   (save-excursion
     (goto-char (point-min))
     (let (acc)
       (while (re-search-forward "^[[:space:]]*|" nil t)
-        (let ((line (buffer-substring-no-properties
-                     (line-beginning-position)
-                     (line-end-position))))
-          (when-let* ((r (vidiot-gt--parse-table-row line)))
-            (push r acc)))
-        (forward-line 1))
-      (nreverse acc))))
+        (beginning-of-line)
+        (let ((start (point)))
+          (while (and (not (eobp)) (looking-at "^[[:space:]]*|"))
+            (forward-line 1))
+          (setq acc (append acc (vidiot-gt--parse-table start (point))))))
+      acc)))
 
 (ert-deftest vidiot-gt-test/min-length-filters-short-videos ()
   "`:min-length=30' drops videos under 30 minutes and keeps the rest."
@@ -1154,7 +1154,7 @@ so an unrelated table further down was parsed, deleted, and replaced."
         (should (string-match-p "| c | d |" text))
         ;; And the fetched table landed under its own directive.
         (should (string-match-p
-                 "VIDIOT-GT_LIST:.*\n| 0 " text))))))
+                 "VIDIOT-GT_LIST:.*\n| # .*\n|-.*\n| 0 " text))))))
 
 (ert-deftest vidiot-gt-test/unrelated-table-with-seven-columns-untouched ()
   "The guard does not depend on the other table having few columns."
@@ -1209,8 +1209,8 @@ so an unrelated table further down was parsed, deleted, and replaced."
       ;; followed by its own two-row table.
       (should (equal (length (vidiot-gt-test--parsed-rows)) 4))
       (goto-char (point-min))
-      (should (re-search-forward "PL_ONE :scraped=[^\n]*\n| 1 .*\n| 0 .*\n" nil t))
-      (should (re-search-forward "PL_TWO :scraped=[^\n]*\n| 1 .*\n| 0 .*\n" nil t)))))
+      (should (re-search-forward "PL_ONE :scraped=[^\n]*\n| # .*\n|-.*\n| 1 .*\n| 0 .*\n" nil t))
+      (should (re-search-forward "PL_TWO :scraped=[^\n]*\n| # .*\n|-.*\n| 1 .*\n| 0 .*\n" nil t)))))
 
 ;;; :newest filter
 
@@ -2604,10 +2604,11 @@ the newest."
 ;;; Number of note columns: `vidiot-gt-user-columns'
 
 (defun vidiot-gt-test--first-row-cells ()
-  "Return the trimmed cells of the first table row in the buffer."
+  "Return the trimmed cells of the first table row with a video link.
+A header row and its separator are not such rows."
   (save-excursion
     (goto-char (point-min))
-    (re-search-forward "^|")
+    (re-search-forward "^|.*\\[\\[")
     (mapcar #'string-trim
             (split-string (buffer-substring-no-properties (line-beginning-position)
                                                           (line-end-position))
@@ -2635,7 +2636,7 @@ however many there are."
                                                (published . "2026-11-01")
                                                (url . "https://www.youtube.com/watch?v=a"))))
                                          "|" t))
-                   5))
+                   6))
     (should (equal (vidiot-gt-test--ids-after-update
                     "https://www.youtube.com/playlist?list=PL_TEST"
                     (vidiot-gt-test--fake-videos vidiot-gt-test--three-videos))
@@ -2643,7 +2644,7 @@ however many there are."
     (with-temp-buffer
       (should (equal (length (vidiot-gt-test--first-row-cells-after
                               (vidiot-gt-test--fake-videos vidiot-gt-test--three-videos)))
-                     5)))))
+                     6)))))
 
 (defun vidiot-gt-test--first-row-cells-after (fetched &optional seed)
   "Update a list over FETCHED, its table first SEED; return the first row's cells."
@@ -2662,7 +2663,7 @@ however many there are."
     (should (equal (vidiot-gt-test--first-row-cells-after
                     (vidiot-gt-test--fake-videos '(("v1" "2026-11-01" "one")))
                     (concat (vidiot-gt-test--row-line "0" "seen" "v1" "one") "\n"))
-                   '("0" "seen" "" "" "10:00" "2026-11-01"
+                   '("0" "seen" "" "" "" "10:00" "2026-11-01"
                      "[[https://www.youtube.com/watch?v=v1][v1]]" "one")))))
 
 (ert-deftest vidiot-gt-test/user-columns-third-note-annotates ()
@@ -2755,7 +2756,7 @@ however many there are."
         (vidiot-gt-test--update-summary)
         (goto-char (point-min))
         (should (equal (vidiot-gt-test--first-row-cells)
-                       '("0" "" "" "third" "10:00" "2026-11-20"
+                       '("0" "" "" "third" "" "10:00" "2026-11-20"
                          "[[https://www.youtube.com/watch?v=a1][a1]]" "a one")))))))
 
 (ert-deftest vidiot-gt-test/summary-user-columns-refused ()
@@ -2783,8 +2784,11 @@ however many there are."
       (when bounds
         (mapcar (lambda (line)
                   (mapcar #'string-trim (split-string line "|" t)))
-                (split-string (buffer-substring-no-properties (car bounds) (cdr bounds))
-                              "\n" t))))))
+                ;; Rows only: not the header or its separator.
+                (seq-filter (lambda (line) (string-match-p "\\[\\[" line))
+                            (split-string (buffer-substring-no-properties
+                                           (car bounds) (cdr bounds))
+                                          "\n" t)))))))
 
 (ert-deftest vidiot-gt-test/keyword-param-is-one-word ()
   "A list takes `:keyword=WORD'; more than one word is refused."
@@ -2810,9 +2814,9 @@ without one leaves the cell empty."
               "* S\n#+VIDIOT-GT_SUMMARY:\n")
       (vidiot-gt-test--update-summary)
       (should (equal (vidiot-gt-test--summary-cells)
-                     '(("[[vidiot-gt:b1][B]]" "" "" "" "10:00" "2026-11-21"
+                     '(("[[vidiot-gt:b1][B]]" "" "" "" "" "10:00" "2026-11-21"
                         "[[https://www.youtube.com/watch?v=b1][b1]]" "b one")
-                       ("[[vidiot-gt:a1][A]]" "news" "" "" "10:00" "2026-11-20"
+                       ("[[vidiot-gt:a1][A]]" "news" "" "" "" "10:00" "2026-11-20"
                         "[[https://www.youtube.com/watch?v=a1][a1]]" "a one"))))
       ;; List tables keep their own layout: no keyword column.
       (goto-char (point-min))
@@ -2835,7 +2839,7 @@ without one leaves the cell empty."
       (vidiot-gt-test--update-summary)
       (should (equal (vidiot-gt-test--source-note "a1") "watch"))
       (should (equal (car (vidiot-gt-test--summary-cells))
-                     '("[[vidiot-gt:a1][A]]" "news" "watch" "" "10:00" "2026-11-20"
+                     '("[[vidiot-gt:a1][A]]" "news" "watch" "" "" "10:00" "2026-11-20"
                        "[[https://www.youtube.com/watch?v=a1][a1]]" "a one"))))))
 
 (ert-deftest vidiot-gt-test/summary-keyword-with-more-note-columns ()
@@ -2866,7 +2870,7 @@ without one leaves the cell empty."
               "[[https://www.youtube.com/watch?v=z9][z9]] | zed |\n")
       (vidiot-gt-test--update-summary)
       (should (equal (car (vidiot-gt-test--summary-cells))
-                     '("⚠ [[vidiot-gt:z9][Gone]]" "old" "keep" "" "10:00" "2026-11-01"
+                     '("⚠ [[vidiot-gt:z9][Gone]]" "old" "keep" "" "" "10:00" "2026-11-01"
                        "[[https://www.youtube.com/watch?v=z9][z9]]" "zed"))))))
 
 ;;; Times in local time; :last-updated on summaries
@@ -3060,6 +3064,218 @@ the next update makes no lookup."
       (should (equal (vidiot-gt-test--first-line)
                      (concat "#+VIDIOT-GT_LIST: https://www.youtube.com/@x/videos"
                              " :channel-id=UCx :scraped=2026-11-28T02:00:00Z"))))))
+
+;;; Header rows and the type column
+
+(defun vidiot-gt-test--header-cells (&optional n)
+  "Return the trimmed cells of the first line of the Nth table (default 0)."
+  (save-excursion
+    (goto-char (point-min))
+    ;; A table starts at a `|' line that does not follow another one.
+    (re-search-forward "^[[:space:]]*|")
+    (beginning-of-line)
+    (dotimes (_ (or n 0))
+      (while (looking-at "^[[:space:]]*|") (forward-line 1))
+      (re-search-forward "^[[:space:]]*|")
+      (beginning-of-line))
+    (mapcar #'string-trim
+            (split-string (buffer-substring-no-properties (line-beginning-position)
+                                                          (line-end-position))
+                          "|" t))))
+
+(defun vidiot-gt-test--live-responder (live-ids)
+  "Return a responder for channel @x (UUx), one page of v1..v3, LIVE-IDS streams."
+  (lambda (url)
+    (cond
+     ((string-match-p "/playlistItems" url)
+      `((pageInfo . ((totalResults . 3)))
+        (items . ,(mapcar (lambda (spec)
+                            (vidiot-gt-test--playlist-item (nth 0 spec) (nth 2 spec) (nth 1 spec)))
+                          '(("v3" "2026-11-27T10:00:00Z" "three")
+                            ("v2" "2026-11-26T10:00:00Z" "two")
+                            ("v1" "2026-11-25T10:00:00Z" "one"))))))
+     ((string-match "/videos.*[?&]id=\\([^&]+\\)" url)
+      `((items . ,(mapcar (lambda (id)
+                            `((id . ,id)
+                              (contentDetails . ((duration . "PT10M")))
+                              ,@(when (member id live-ids)
+                                  '((liveStreamingDetails
+                                     . ((actualStartTime . "2026-11-26T10:00:00Z")))))))
+                          (split-string (url-unhex-string (match-string 1 url)) ",")))))
+     (t (error "vidiot-gt-test: unexpected URL %s" url)))))
+
+(defmacro vidiot-gt-test--with-live (live-ids &rest body)
+  "Run BODY with the API serving @x's three videos, LIVE-IDS among them streams."
+  (declare (indent 1))
+  `(let ((urls nil)
+         (responder (vidiot-gt-test--live-responder ,live-ids)))
+     (cl-letf (((symbol-function 'vidiot-gt--get-api-key) (lambda () "FAKE"))
+               ((symbol-function 'vidiot-gt--now) (lambda () "2026-11-28T02:00:00Z"))
+               ((symbol-function 'vidiot-gt--fetch-json)
+                (lambda (url) (push url urls) (funcall responder url))))
+       ,@body)))
+
+(defun vidiot-gt-test--types ()
+  "Return (ID TYPE) for every row in the buffer, in buffer order."
+  (mapcar (lambda (r) (list (cdr (assoc 'video-id r)) (cdr (assoc 'type r))))
+          (vidiot-gt-test--parsed-rows)))
+
+(ert-deftest vidiot-gt-test/list-table-has-a-header ()
+  "A list table starts with a header naming its columns, and a separator."
+  (vidiot-gt-test--with-live nil
+    (with-temp-buffer
+      (org-mode)
+      (insert "#+VIDIOT-GT_LIST: https://www.youtube.com/@x :channel-id=UCx\n")
+      (goto-char (point-min))
+      (vidiot-gt-update-at-point)
+      (should (equal (vidiot-gt-test--header-cells)
+                     '("#" "note" "note" "type" "duration" "date" "video" "title")))
+      (forward-line 2)
+      (should (looking-at "|-"))
+      (should (equal (mapcar #'car (vidiot-gt-test--types)) '("v3" "v2" "v1"))))))
+
+(ert-deftest vidiot-gt-test/type-tells-streams-from-videos ()
+  "A video the API reports live-streaming details for is a stream; the
+details come in the same request as the durations."
+  (vidiot-gt-test--with-live '("v2")
+    (with-temp-buffer
+      (org-mode)
+      (insert "#+VIDIOT-GT_LIST: https://www.youtube.com/@x :channel-id=UCx\n")
+      (goto-char (point-min))
+      (vidiot-gt-update-at-point)
+      (should (equal (vidiot-gt-test--types)
+                     '(("v3" "video") ("v2" "stream") ("v1" "video"))))
+      (let ((videos-urls (seq-filter (lambda (u) (string-match-p "/videos" u)) urls)))
+        (should (= (length videos-urls) 1))
+        (should (string-match-p "part=contentDetails%2CliveStreamingDetails" (car videos-urls)))))))
+
+(ert-deftest vidiot-gt-test/type-filter ()
+  "`:type=stream' keeps the streams, `:type=video' the videos; `:newest'
+counts only those kept."
+  (dolist (case '((":type=stream" ("v2"))
+                  (":type=video" ("v3" "v1"))
+                  (":type=video :newest=1" ("v3"))))
+    (vidiot-gt-test--with-live '("v2")
+      (with-temp-buffer
+        (org-mode)
+        (insert "#+VIDIOT-GT_LIST: https://www.youtube.com/@x :channel-id=UCx " (car case) "\n")
+        (goto-char (point-min))
+        (vidiot-gt-update-at-point)
+        (should (equal (mapcar #'car (vidiot-gt-test--types)) (cadr case)))))))
+
+(ert-deftest vidiot-gt-test/type-param-values ()
+  "`:type' takes video or stream."
+  (should (equal (cadr (vidiot-gt--parse-directive-args "https://www.youtube.com/@x :type=stream"))
+                 '((type . "stream"))))
+  (should (equal (car (vidiot-gt--parse-directive-args "https://www.youtube.com/@x :type=short"))
+                 nil))
+  (should (equal (vidiot-gt--parse-summary-args ":type=video") '(t ((type . "video"))))))
+
+(ert-deftest vidiot-gt-test/header-table-reads-by-name ()
+  "With a header, columns are found by name, whatever their order."
+  (with-temp-buffer
+    (insert "| title | # | video | date | duration | type | note | note |\n"
+            "|-------+---+-------+------+----------+------+------+------|\n"
+            "| T | 4 | [[https://www.youtube.com/watch?v=a][a]] | 2026-11-20 | 1:00 | stream | x | y |\n")
+    (let ((row (car (vidiot-gt--parse-table (point-min) (point-max)))))
+      (should (equal (cdr (assoc 'index row)) "4"))
+      (should (equal (cdr (assoc 'title row)) "T"))
+      (should (equal (cdr (assoc 'video-id row)) "a"))
+      (should (equal (cdr (assoc 'type row)) "stream"))
+      (should (equal (cdr (assoc 'notes row)) '("x" "y")))
+      (should (equal (length (vidiot-gt--parse-table (point-min) (point-max))) 1)))))
+
+(ert-deftest vidiot-gt-test/old-table-gets-a-header-and-keeps-its-notes ()
+  "A table without a header is read as before, and rewritten with one."
+  (vidiot-gt-test--with-live '("v2")
+    (with-temp-buffer
+      (org-mode)
+      (insert "#+VIDIOT-GT_LIST: https://www.youtube.com/@x :channel-id=UCx\n"
+              (vidiot-gt-test--row-line "1" "seen" "v2" "two" "2026-11-26") "\n"
+              (vidiot-gt-test--row-line "0" "" "v0" "zero" "2026-11-01") "\n")
+      (goto-char (point-min))
+      (vidiot-gt-update-at-point)
+      (should (equal (car (vidiot-gt-test--header-cells)) "#"))
+      (should (equal (vidiot-gt-test--note
+                      (seq-find (lambda (r) (equal (cdr (assoc 'video-id r)) "v2"))
+                                (vidiot-gt-test--parsed-rows))
+                      0)
+                     "seen"))
+      (should (equal (vidiot-gt-test--types)
+                     '(("v3" "video") ("v2" "stream") ("v1" "video")))))))
+
+(ert-deftest vidiot-gt-test/unknown-header-column-is-refused ()
+  "A header with a column vidiot-gt does not know is refused; nothing is written."
+  (vidiot-gt-test--with-live nil
+    (with-temp-buffer
+      (org-mode)
+      (let ((before (concat "#+VIDIOT-GT_LIST: https://www.youtube.com/@x :channel-id=UCx\n"
+                            "| # | note | rating | type | duration | date | video | title |\n"
+                            "|---+------+--------+------+----------+------+-------+-------|\n"
+                            "| 0 |  | 5 | video | 10:00 | 2026-11-25 | "
+                            "[[https://www.youtube.com/watch?v=v1][v1]] | one |\n")))
+        (insert before)
+        (goto-char (point-min))
+        (let ((err (should-error (vidiot-gt-update-at-point) :type 'user-error)))
+          (should (string-match-p "rating" (error-message-string err))))
+        (should (equal (buffer-string) before))))))
+
+(ert-deftest vidiot-gt-test/header-note-columns-follow-the-option ()
+  "A header's note columns count against `vidiot-gt-user-columns' like any."
+  (let ((vidiot-gt-user-columns 1))
+    (vidiot-gt-test--with-live nil
+      (with-temp-buffer
+        (org-mode)
+        (insert "#+VIDIOT-GT_LIST: https://www.youtube.com/@x :channel-id=UCx\n"
+                "| # | note | note | type | duration | date | video | title |\n"
+                "|---+------+------+------+----------+------+-------+-------|\n"
+                "| 0 |  |  | video | 10:00 | 2026-11-25 | "
+                "[[https://www.youtube.com/watch?v=v1][v1]] | one |\n")
+        (goto-char (point-min))
+        (should-error (vidiot-gt-update-at-point) :type 'user-error))))
+  (let ((vidiot-gt-user-columns 3))
+    (vidiot-gt-test--with-live nil
+      (with-temp-buffer
+        (org-mode)
+        (insert "#+VIDIOT-GT_LIST: https://www.youtube.com/@x :channel-id=UCx\n")
+        (goto-char (point-min))
+        (vidiot-gt-update-at-point)
+        (should (equal (vidiot-gt-test--header-cells)
+                       '("#" "note" "note" "note" "type" "duration" "date" "video" "title")))))))
+
+(ert-deftest vidiot-gt-test/summary-has-a-header-and-copies-the-type ()
+  "A summary has its own header, and its rows carry their list's type."
+  (vidiot-gt-test--with-summary-clock
+    (with-temp-buffer
+      (org-mode)
+      (insert "* A\n#+VIDIOT-GT_LIST: https://www.youtube.com/@a :keyword=news\n"
+              "| # | note | note | type | duration | date | video | title |\n"
+              "|---+------+------+------+----------+------+-------+-------|\n"
+              "| 0 |  |  | stream | 10:00 | 2026-11-20 | "
+              "[[https://www.youtube.com/watch?v=a1][a1]] | a one |\n\n"
+              "* S\n#+VIDIOT-GT_SUMMARY:\n")
+      (vidiot-gt-test--update-summary)
+      (should (equal (vidiot-gt-test--header-cells 1)
+                     '("source" "keyword" "note" "note" "type" "duration" "date" "video" "title")))
+      (should (equal (car (vidiot-gt-test--summary-cells))
+                     '("[[vidiot-gt:a1][A]]" "news" "" "" "stream" "10:00" "2026-11-20"
+                       "[[https://www.youtube.com/watch?v=a1][a1]]" "a one"))))))
+
+(ert-deftest vidiot-gt-test/summary-type-filter ()
+  "A summary's `:type' selects rows by their type."
+  (vidiot-gt-test--with-summary-clock
+    (with-temp-buffer
+      (org-mode)
+      (insert "* A\n#+VIDIOT-GT_LIST: https://www.youtube.com/@a\n"
+              "| # | note | note | type | duration | date | video | title |\n"
+              "|---+------+------+------+----------+------+-------+-------|\n"
+              "| 1 |  |  | stream | 10:00 | 2026-11-21 | "
+              "[[https://www.youtube.com/watch?v=a2][a2]] | a two |\n"
+              "| 0 |  |  | video | 10:00 | 2026-11-20 | "
+              "[[https://www.youtube.com/watch?v=a1][a1]] | a one |\n\n"
+              "* S\n#+VIDIOT-GT_SUMMARY: :type=stream\n")
+      (vidiot-gt-test--update-summary)
+      (should (equal (mapcar #'car (vidiot-gt-test--summary-rows)) '("a2"))))))
 
 ;;; Fixture: a real org file's playlist section
 

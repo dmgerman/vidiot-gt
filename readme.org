@@ -192,6 +192,10 @@ space).  Five parameters are recognized:
   vidiot-gt after its first lookup (see /Channel ID/ above).
 - =:scraped=TIME= — written by vidiot-gt, not by you: when the list
   was last scraped.  See /Refreshing since the last scrape/ below.
+- =:type=video= or =:type=stream= — keep only the videos, or only the
+  live streams.  On a channel URL without a tab both are fetched, so
+  one list can be split this way instead of fetching =/videos= and
+  =/streams= separately.
 - =:reverse=t= — show the oldest video first; without it, or with
   =:reverse=nil=, the newest comes first.
 - =:match=REGEXP= — keep only videos whose title matches =REGEXP=, an
@@ -469,7 +473,7 @@ table, without fetching anything:
   the buffer.
 - A summary never reads another summary.
 - Parameters: =:newest=, =:since= (including =-7d=), =:min-length=,
-  =:match= and =:reverse=t= (oldest first), as for lists, and
+  =:match=, =:type= and =:reverse=t= (oldest first), as for lists, and
   =:scope=subtree= to read only the
   lists in the subtree of the heading the summary is under.  Without
   it the summary reads the whole buffer.
@@ -493,18 +497,36 @@ notes copied included, is one undo step.
 
 * Table Format
 
-| Column | Description                                      | Example                   |
-|--------+--------------------------------------------------+---------------------------|
-| 1      | Playlist position (0 = the oldest video)         | =0=, =1=, =19999=         |
-| 2      | Manual note column 1                             | =watched=                 |
-| 3      | Manual note column 2                             | =important=               |
+Every table starts with a header row naming its columns, and a
+separator:
 
-With =vidiot-gt-user-columns= other than 2, the note columns are that
-many, and the columns after them move along.
-| 4      | Video duration                                   | =7:13=, =1:23:45=         |
-| 5      | Date the video was published (ISO format)        | =2024-01-15=              |
-| 6      | Video URL (org link with video ID as label)      | =[[https://...][abc123]]= |
-| 7      | Video title                                      | =Video Title Here=        |
+#+begin_src org
+| #   | note | note | type   | duration | date       | video        | title          |
+|-----+------+------+--------+----------+------------+--------------+----------------|
+| 214 |      | X    | stream |  1:11:36 | 2026-11-28 | [[...][jCf]] | Yay Emacs 65   |
+#+end_src
+
+| Column     | Description                                        | Example                   |
+|------------+----------------------------------------------------+---------------------------|
+| =#=        | Playlist position (0 = the oldest video)           | =0=, =1=, =19999=         |
+| =note=     | Yours; =vidiot-gt-user-columns= of them (2)         | =watched=                 |
+| =type=     | =video= or =stream= (a live stream, live or upcoming) | =stream=                  |
+| =duration= | Video length                                       | =7:13=, =1:23:45=         |
+| =date=     | Date the video was published                       | =2024-01-15=              |
+| =video=    | Org link to the video, its ID as the label         | =[[https://...][abc123]]= |
+| =title=    | Video title                                        | =Video Title Here=        |
+
+A summary starts with =source= (the list, linked to its row there)
+and =keyword= instead of =#=.
+
+Columns are found by their name in the header, so their order does
+not matter.  A header naming a column vidiot-gt does not know is
+refused with an error, and nothing is written, so a column you added
+is never dropped.  A table without a header (written before headers
+existed) is read by position, and gets a header on its next update.
+Shorts count as videos.  A row that is not fetched again (an
+annotated row outside the window) keeps an empty type until a
+=C-u= full scrape.
 
 * Subtitle Files
 

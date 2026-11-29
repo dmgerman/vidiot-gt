@@ -67,17 +67,20 @@ Skips the test on network/API failure."
           index note1 note2 "0:00" "2000-01-01" video-id video-id title))
 
 (defun vidiot-gt-live-test--parse-buffer-rows ()
-  "Parse every table row in the current buffer and return them as alists."
+  "Parse every table row in the current buffer and return them as alists.
+Each table is read as vidiot-gt reads it, so header rows are not rows.
+The rows come in index order (oldest first), whatever order the table
+shows them in."
   (save-excursion
     (goto-char (point-min))
     (let ((rows '()))
       (while (re-search-forward "^[[:space:]]*|" nil t)
-        (let* ((line (buffer-substring-no-properties
-                      (line-beginning-position) (line-end-position)))
-               (row (vidiot-gt--parse-table-row line)))
-          (when row (push row rows)))
-        (forward-line 1))
-      (nreverse rows))))
+        (beginning-of-line)
+        (let ((start (point)))
+          (while (and (not (eobp)) (looking-at "^[[:space:]]*|"))
+            (forward-line 1))
+          (setq rows (append rows (vidiot-gt--parse-table start (point))))))
+      (vidiot-gt--sort-rows rows))))
 
 (defun vidiot-gt-live-test--row-by-vid (rows)
   "Index parsed ROWS by video-id."

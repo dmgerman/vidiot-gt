@@ -112,6 +112,7 @@ a line there plus a branch in `vidiot-gt--param-value-regexp` and
 | `:since=DATE` | date | Keep videos published on/after DATE (`YYYYMMDD` or `YYYY-MM-DD`) |
 | `:match=REGEXP` | regexp | Keep videos whose title matches, case-insensitively; quote if it has spaces |
 | `:channel-id=UC...` | channel | The channel of a channel URL; written after the first lookup; used instead of the handle, never checked against it |
+| `:type=video\|stream` | vtype | Keep only videos or only streams (lists and summaries) |
 | `:keyword=WORD` | word | The list's keyword, shown in summaries (one word) |
 | `:reverse=t` | boolean | Show the table oldest first (default: newest first) |
 | `:scraped=TIME` | timestamp | Written by vidiot-gt after each successful update (local time with offset, `2026-11-28T10:53:44+09:00`; `...Z` also reads); the next update refreshes since then |
@@ -353,14 +354,33 @@ like a new row.
 
 ### Generated Table Format
 
-| Column | Content | Description |
-|--------|---------|-------------|
-| 1 | Index | Video position (0 = the oldest video); rows are shown newest first |
-| 2.. | Notes | `vidiot-gt-user-columns` note columns (default 2), preserved on update |
-| 4 | Duration | Video length (HH:MM:SS or MM:SS) |
-| 5 | Published | Date the video was published, from `contentDetails.videoPublishedAt` (YYYY-MM-DD) |
-| 6 | URL | Org link `[[url][video-id]]` |
-| 7 | Title | Video title |
+| Column (header name) | Content |
+|--------|---------|
+| `#` | Video position (0 = the oldest video); rows are shown newest first |
+| `note` | `vidiot-gt-user-columns` note columns (default 2), preserved on update |
+| `type` | `video` or `stream`, from `liveStreamingDetails` in the videos call |
+| `duration` | Video length (HH:MM:SS or MM:SS) |
+| `date` | Publication date, from `contentDetails.videoPublishedAt` (YYYY-MM-DD) |
+| `video` | Org link `[[url][video-id]]` |
+| `title` | Video title |
+
+Summaries start with `source` and `keyword` instead of `#`.
+
+### Headers
+
+Tables are written with a header row and a separator
+(`vidiot-gt--generate-table-string`, `vidiot-gt--columns`; user's
+choice 2026-11-29).  `vidiot-gt--parse-table` reads a table with a
+header by column name (`vidiot-gt--row-from-header`; any order;
+unknown names are a user-error so a user's column is never dropped)
+and a table without one line by line, positionally (legacy).  Rows of
+both are built by `vidiot-gt--make-row`, one key order.  The type
+comes from the durations request (`part=contentDetails,
+liveStreamingDetails`; `vidiot-gt--durations-from-response` gives
+(ID DURATION LIVE)); `:type` filters through `vidiot-gt--video-keep-p`
+/ `--row-keep-p`, and not in `skip-p` (the type is unknown before the
+details).  Point is anchored by cell text (`vidiot-gt--row-anchor`),
+since columns can move when a headerless table gains its header.
 
 ## Key Functions
 

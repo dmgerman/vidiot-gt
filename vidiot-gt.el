@@ -248,16 +248,17 @@ Return \"N/A\" if ISO8601-DURATION is nil or invalid."
   "Return VIDEO's duration in seconds, or nil when unknown."
   (vidiot-gt--iso8601-to-seconds (cdr (assoc 'duration video))))
 
-(defun vidiot-gt--video-keep-p (video min-length since match)
+(defun vidiot-gt--video-keep-p (video min-length since match &optional type)
   "Return non-nil when VIDEO passes every active filter.
 
 MIN-LENGTH is 0 (no filter) or a duration in minutes; a video is
 kept when it lasts at least that long.  SINCE is nil or a
 YYYY-MM-DD date; a video is kept when it was published on that date
 or later.  MATCH is nil or a regexp; a video is kept when its title
-matches, case-insensitively.
+matches, case-insensitively.  TYPE is nil or \"video\" or \"stream\";
+a video is kept when it is of that type.
 
-A video whose duration or publication date is unknown fails the
+A video whose duration, publication date or type is unknown fails the
 corresponding filter rather than being kept on a guess."
   (and (or (zerop min-length)
            (let ((secs (vidiot-gt--video-duration-seconds video)))
@@ -272,7 +273,9 @@ corresponding filter rather than being kept on a guess."
                   (not (string< published since)))))
        (or (null match)
            (let ((case-fold-search t))
-             (string-match-p match (or (cdr (assoc 'title video)) ""))))))
+             (string-match-p match (or (cdr (assoc 'title video)) ""))))
+       (or (null type)
+           (equal (cdr (assoc 'type video)) type))))
 
 (defun vidiot-gt--format-date (iso8601-date)
   "Extract and format the date from ISO8601-DATE to YYYY-MM-DD.
@@ -383,7 +386,7 @@ Optional PAGE-TOKEN for pagination."
 (defun vidiot-gt--video-details-url (video-ids)
   "Return the request URL for the durations of VIDEO-IDS."
   (vidiot-gt--api-url "videos"
-                      `(("part" . "contentDetails")
+                      `(("part" . "contentDetails,liveStreamingDetails")
                         ("id" . ,(mapconcat #'identity video-ids ","))
                         ("key" . ,(vidiot-gt--require-api-key)))))
 
@@ -434,10 +437,14 @@ HANDLE should be in the format @username."
          ;; API omits it.
          (published (or (cdr (assoc 'videoPublishedAt content-details))
                         (cdr (assoc 'publishedAt snippet))))
-         (duration (cdr (assoc (intern video-id) duration-alist))))
+         (details (assoc (intern video-id) duration-alist))
+         (duration (nth 1 details)))
     `((id . ,video-id)
       (title . ,title)
       (duration . ,duration)
+      ;; Known only with the details: a video whose details were not
+      ;; fetched (it cannot become a row) has no type.
+      (type . ,(when details (if (nth 2 details) "stream" "video")))
       (published . ,(vidiot-gt--format-date published))
       (url . ,(vidiot-gt--make-video-url video-id))
       ;; When the video was added to this playlist (for a channel's
@@ -458,12 +465,17 @@ HANDLE should be in the format @username."
   (cdr (assoc 'videoId (cdr (assoc 'contentDetails item)))))
 
 (defun vidiot-gt--durations-from-response (response)
-  "Return an alist from video ID (a symbol) to duration, read from RESPONSE."
+  "Return the details of the videos in RESPONSE, as an alist.
+Each entry is (ID DURATION LIVE): ID a symbol, DURATION the ISO 8601
+duration, LIVE non-nil when the video was a live stream (the API then
+reports `liveStreamingDetails' for it; also for one live now or
+upcoming)."
   (mapcar (lambda (item)
             (let* ((id (cdr (assoc 'id item)))
                    (content (cdr (assoc 'contentDetails item)))
                    (duration (cdr (assoc 'duration content))))
-              (cons (intern id) duration)))
+              (list (intern id) duration
+                    (and (assoc 'liveStreamingDetails item) t))))
           (cdr (assoc 'items response))))
 
 (defun vidiot-gt--fetch-durations (video-ids)
@@ -646,6 +658,23 @@ down the file and delete it."
           (forward-line 1))
         (cons start (point))))))
 
+(defun vidiot-gt--make-row (index keyword notes type duration published url title)
+  "Return a table row alist from its cells.
+INDEX is the first cell (a summary's source link), NOTES a list, TYPE,
+DURATION, PUBLISHED and TITLE strings.  KEYWORD is nil for a list row
+\(which has no keyword cell).  The video ID is read from URL, an org
+link to the video."
+  `((index . ,index)
+    ,@(when keyword `((keyword . ,keyword)))
+    (notes . ,notes)
+    (type . ,(or type ""))
+    (duration . ,duration)
+    (published . ,published)
+    (url . ,url)
+    (video-id . ,(when (and url (string-match "\\[\\[.*?v=\\([^]&]+\\)\\]\\[.*?\\]\\]" url))
+                   (match-string 1 url)))
+    (title . ,title)))
+
 (defun vidiot-gt--parse-table-row (row-string &optional lead)
   "Parse an org table ROW-STRING into a table row alist.
 Returns nil if row is a separator.  The first cell is the index (a
@@ -662,22 +691,14 @@ second is the row's keyword (see `vidiot-gt--parse-summary-row')."
            (n (length cells))
            (lead (or lead 1)))
       (when (>= n (+ lead 4))
-        (let* ((index (nth 0 cells))
-               (notes (seq-subseq cells lead (- n 4)))
-               (duration (nth (- n 4) cells))
-               (published (nth (- n 3) cells))
-               (url-cell (nth (- n 2) cells))
-               (title (nth (- n 1) cells))
-               (video-id (when (string-match "\\[\\[.*?v=\\([^]&]+\\)\\]\\[.*?\\]\\]" url-cell)
-                          (match-string 1 url-cell))))
-          `((index . ,index)
-            ,@(when (= lead 2) `((keyword . ,(nth 1 cells))))
-            (notes . ,notes)
-            (duration . ,duration)
-            (published . ,published)
-            (url . ,url-cell)
-            (video-id . ,video-id)
-            (title . ,title)))))))
+        (vidiot-gt--make-row (nth 0 cells)
+                             (when (= lead 2) (nth 1 cells))
+                             (seq-subseq cells lead (- n 4))
+                             ""
+                             (nth (- n 4) cells)
+                             (nth (- n 3) cells)
+                             (nth (- n 2) cells)
+                             (nth (- n 1) cells))))))
 
 (defun vidiot-gt--parse-summary-row (row-string)
   "Parse ROW-STRING, a row of a summary table, into a table row alist.
@@ -689,13 +710,74 @@ column: it is read without one, its keyword empty."
     (let ((n (length (split-string row-string "|" t))))
       (if (= n (+ 1 vidiot-gt-user-columns 4))
           (let ((row (vidiot-gt--parse-table-row row-string 1)))
-            (when row (append row (list (cons 'keyword "")))))
+            (when row
+              (vidiot-gt--make-row (cdr (assoc 'index row)) ""
+                                   (cdr (assoc 'notes row)) ""
+                                   (cdr (assoc 'duration row))
+                                   (cdr (assoc 'published row))
+                                   (cdr (assoc 'url row))
+                                   (cdr (assoc 'title row)))))
         (vidiot-gt--parse-table-row row-string 2)))))
+
+(defconst vidiot-gt--column-names
+  '("#" "source" "keyword" "note" "type" "duration" "date" "video" "title")
+  "The column names a table header may hold.")
+
+(defun vidiot-gt--columns (summary)
+  "Return the column names of a list table, or of a summary when SUMMARY."
+  (append (if summary '("source" "keyword") '("#"))
+          (make-list vidiot-gt-user-columns "note")
+          '("type" "duration" "date" "video" "title")))
+
+(defun vidiot-gt--row-cells (line)
+  "Return the trimmed cells of the table LINE."
+  (mapcar #'string-trim (split-string line "|" t)))
+
+(defun vidiot-gt--separator-p (line)
+  "Return non-nil when LINE is a table separator, such as |---+---|."
+  (string-match-p "\\`[[:space:]]*|-" line))
+
+(defun vidiot-gt--row-from-header (header cells)
+  "Return the row alist whose CELLS are under the column names HEADER."
+  (let* ((pairs (cl-mapcar #'cons header
+                           (append cells (make-list (max 0 (- (length header) (length cells)))
+                                                    ""))))
+         (get (lambda (name) (cdr (assoc name pairs)))))
+    (vidiot-gt--make-row (or (funcall get "#") (funcall get "source"))
+                         (when (assoc "source" pairs) (or (funcall get "keyword") ""))
+                         (mapcar #'cdr (seq-filter (lambda (p) (equal (car p) "note")) pairs))
+                         (funcall get "type")
+                         (funcall get "duration")
+                         (funcall get "date")
+                         (funcall get "video")
+                         (funcall get "title"))))
 
 (defun vidiot-gt--parse-table (start end &optional parse-row)
   "Parse org table between START and END positions.
-Returns list of table row alists.  PARSE-ROW reads each line, by
-default `vidiot-gt--parse-table-row'."
+Returns list of table row alists.  A table whose first line is a
+header (followed by a separator) is read by column name; a header
+naming a column vidiot-gt does not know is refused with a
+`user-error', so that column is never dropped.  A table without a
+header is read line by line with PARSE-ROW, by default
+`vidiot-gt--parse-table-row'."
+  (let* ((lines (split-string (buffer-substring-no-properties start end) "\n" t))
+         (header (when (and (cdr lines)
+                            (not (vidiot-gt--separator-p (car lines)))
+                            (vidiot-gt--separator-p (cadr lines)))
+                   (vidiot-gt--row-cells (car lines)))))
+    (if header
+        (let ((unknown (seq-remove (lambda (name) (member name vidiot-gt--column-names))
+                                   header)))
+          (when unknown
+            (user-error "vidiot-gt: The table header has columns vidiot-gt does not know: %s"
+                        (mapconcat #'identity unknown ", ")))
+          (mapcar (lambda (line)
+                    (vidiot-gt--row-from-header header (vidiot-gt--row-cells line)))
+                  (seq-remove #'vidiot-gt--separator-p (cddr lines))))
+      (vidiot-gt--parse-table-lines start end parse-row))))
+
+(defun vidiot-gt--parse-table-lines (start end &optional parse-row)
+  "Parse the lines of the table between START and END with PARSE-ROW."
   (save-excursion
     (goto-char start)
     (let ((rows '()))
@@ -715,6 +797,7 @@ default `vidiot-gt--parse-table-row'."
   "Convert VIDEO alist to table row alist with INDEX."
   (list (cons 'index (number-to-string index))
         (cons 'notes (make-list vidiot-gt-user-columns ""))
+        (cons 'type (or (cdr (assoc 'type video)) ""))
         (cons 'duration (vidiot-gt--format-duration (cdr (assoc 'duration video))))
         (cons 'published (cdr (assoc 'published video)))
         (cons 'url (format "[[%s][%s]]"
@@ -729,20 +812,22 @@ default `vidiot-gt--parse-table-row'."
 
 (defun vidiot-gt--row-to-string (row)
   "Convert table ROW alist to org table row string.
-Its notes are padded to `vidiot-gt-user-columns' columns."
-  (format "| %-2s | %s%s%5s | %s | %s | %s |"
-          (cdr (assoc 'index row))
-          ;; Summary rows carry a keyword; list rows have no such cell.
-          (if (assoc 'keyword row)
-              (concat (cdr (assoc 'keyword row)) " | ")
-            "")
-          (mapconcat (lambda (note) (concat note " | "))
-                     (vidiot-gt--pad-notes (cdr (assoc 'notes row)))
-                     "")
-          (cdr (assoc 'duration row))
-          (cdr (assoc 'published row))
-          (cdr (assoc 'url row))
-          (cdr (assoc 'title row))))
+The cells follow `vidiot-gt--columns': a summary row (one with a
+keyword) has a source and a keyword cell, a list row an index.  Its
+notes are padded to `vidiot-gt-user-columns' columns."
+  (concat "| "
+          (mapconcat (lambda (cell) (or cell ""))
+                     (append (list (cdr (assoc 'index row)))
+                             (when (assoc 'keyword row)
+                               (list (cdr (assoc 'keyword row))))
+                             (vidiot-gt--pad-notes (cdr (assoc 'notes row)))
+                             (list (cdr (assoc 'type row))
+                                   (cdr (assoc 'duration row))
+                                   (cdr (assoc 'published row))
+                                   (cdr (assoc 'url row))
+                                   (cdr (assoc 'title row))))
+                     " | ")
+          " |"))
 
 (defun vidiot-gt--row-annotated-p (row)
   "Return non-nil when any of ROW's notes is not empty.
@@ -827,9 +912,12 @@ fetched ones instead of after all of them."
 
     (vidiot-gt--sort-rows (nreverse result))))
 
-(defun vidiot-gt--generate-table-string (rows)
-  "Generate org table string from ROWS list."
-  (mapconcat #'vidiot-gt--row-to-string rows "\n"))
+(defun vidiot-gt--generate-table-string (rows &optional summary)
+  "Generate org table string from ROWS list: a header, a separator, the rows.
+SUMMARY selects the columns of a summary table."
+  (concat "| " (mapconcat #'identity (vidiot-gt--columns summary) " | ") " |\n"
+          "|-\n"
+          (mapconcat #'vidiot-gt--row-to-string rows "\n")))
 
 ;;; Update Functions
 
@@ -843,6 +931,7 @@ fetched ones instead of after all of them."
     ("keyword"    . word)
     ("reverse"    . boolean)
     ("channel-id" . channel)
+    ("type"       . vtype)
     ("scraped"    . timestamp))
   "Directive parameters accepted after the URL, as (NAME . TYPE).
 Each is written `:NAME=VALUE'; TYPE constrains the accepted VALUE
@@ -851,7 +940,8 @@ days before today), `regexp' (a bare token, or any text inside double
 quotes), `text' (written like a regexp, but any text), `word' (one
 bare word), `boolean' (t or nil), `timestamp' (a time with its zone,
 such as 2026-11-28T10:53:44+09:00 or ...Z), or `channel' (a channel
-ID, UC...).  `name' names the list in summaries, and `keyword' is the
+ID, UC...), or `vtype' (video or stream).  `type' keeps the videos or
+the streams.  `name' names the list in summaries, and `keyword' is the
 list's keyword there; `channel-id' is the channel of a channel URL,
 written by vidiot-gt after its first lookup and used instead of the
 handle; `reverse' t shows the table oldest first instead of newest
@@ -864,6 +954,7 @@ successful update.")
     ("since"      . date)
     ("match"      . regexp)
     ("reverse"    . boolean)
+    ("type"       . vtype)
     ("scope"      . scope)
     ("last-updated" . timestamp))
   "Parameters a summary directive accepts, as (NAME . TYPE).
@@ -883,6 +974,7 @@ a `regexp' parameter, which is captured in group 2."
     ('boolean "\\(t\\|nil\\)")
     ('word "\\([^\"[:space:]]+\\)")
     ('channel "\\(UC[A-Za-z0-9_-]+\\)")
+    ('vtype "\\([a-z]+\\)")
     ('timestamp (concat "\\([0-9]\\{4\\}-[0-9]\\{2\\}-[0-9]\\{2\\}"
                         "T[0-9]\\{2\\}:[0-9]\\{2\\}:[0-9]\\{2\\}"
                         "\\(?:Z\\|[+-][0-9]\\{2\\}:[0-9]\\{2\\}\\)\\)"))))
@@ -936,6 +1028,7 @@ Return nil when RAW is not a valid value for TYPE."
     ('integer (string-to-number raw))
     ('date (vidiot-gt--normalize-date raw))
     ((or 'text 'word 'channel) raw)
+    ('vtype (car (member raw '("video" "stream"))))
     ;; The value stays a string: nil here would mean "invalid".
     ('boolean raw)
     ('scope (car (member (intern raw) '(buffer subtree))))
@@ -1121,18 +1214,19 @@ Return nil when DURATION is not a time (N/A)."
                 (split-string duration ":")
                 0)))
 
-(defun vidiot-gt--row-keep-p (row min-length since match)
+(defun vidiot-gt--row-keep-p (row min-length since match &optional type)
   "Return non-nil when table ROW passes every active filter.
-MIN-LENGTH, SINCE and MATCH are the filters of
+MIN-LENGTH, SINCE, MATCH and TYPE are the filters of
 `vidiot-gt--video-keep-p', applied to the row's cells instead of to a
 fetched video."
   (vidiot-gt--video-keep-p
    `((title . ,(cdr (assoc 'title row)))
+     (type . ,(cdr (assoc 'type row)))
      (published . ,(cdr (assoc 'published row)))
      (duration . ,(let ((secs (vidiot-gt--row-duration-seconds
                                (cdr (assoc 'duration row)))))
                     (when secs (format "PT%dS" secs)))))
-   min-length since match))
+   min-length since match type))
 
 (defun vidiot-gt--directive-regexp ()
   "Return the regexp matching a directive line; group 1 is its body."
@@ -1185,6 +1279,7 @@ INCREMENTAL, and the SCRAPE-TIME to record."
               :since (cdr (assq 'since params))
               :match (cdr (assq 'match params))
               :reverse (equal (cdr (assq 'reverse params)) "t")
+              :type (cdr (assq 'type params))
               :scraped scraped
               :incremental (and scraped (not full))
               ;; Taken before fetching, so a video uploaded during the
@@ -1281,7 +1376,8 @@ NOT-NEW-P, which tells the videos that must not become new rows."
                            (or (member (cdr (assoc 'id video)) known-ids)
                                (vidiot-gt--added-before-p video cutoff))))))
     (list :keep-p (lambda (video)
-                    (vidiot-gt--video-keep-p video min-length since match))
+                    (vidiot-gt--video-keep-p video min-length since match
+                                             (plist-get plan :type)))
           :limit (plist-get plan :newest)
           :stop-p (vidiot-gt--any-stop-function
                    (vidiot-gt--stop-page-function playlist-id since)
@@ -1331,7 +1427,8 @@ the filters select, FRESH the rows added for new videos."
                                      row
                                      (plist-get plan :min-length)
                                      (plist-get plan :since)
-                                     (plist-get plan :match)))
+                                     (plist-get plan :match)
+                                     (plist-get plan :type)))
                                   old-rows)))
          (candidates (seq-filter
                       (lambda (row)
@@ -1347,23 +1444,39 @@ the filters select, FRESH the rows added for new videos."
           survivors
           fresh-rows)))
 
-(defun vidiot-gt--aligned-table (rows)
-  "Return ROWS as the text of an org table aligned by `org-table-align'."
+(defun vidiot-gt--aligned-table (rows &optional summary)
+  "Return ROWS as the text of an org table aligned by `org-table-align'.
+The table has a header row; SUMMARY selects a summary's columns."
   (with-temp-buffer
     (delay-mode-hooks (org-mode))
-    (insert (vidiot-gt--generate-table-string rows) "\n")
+    (insert (vidiot-gt--generate-table-string rows summary) "\n")
     (goto-char (point-min))
     (when (org-at-table-p)
       (org-table-align))
     (buffer-string)))
 
+(defun vidiot-gt--line-cells ()
+  "Return the cells of the table line at point, as (TEXT START BAR).
+TEXT is the cell's trimmed text, START where that text begins and BAR
+where the cell's opening `|' is, in buffer order."
+  (save-excursion
+    (let* ((bol (line-beginning-position))
+           (line (buffer-substring-no-properties bol (line-end-position)))
+           (bars (cl-loop for i from 0 below (length line)
+                          when (eq (aref line i) ?|) collect i)))
+      (cl-loop for (a b) on bars while b
+               collect (let* ((raw (substring line (1+ a) b))
+                              (lead (- (length raw) (length (string-trim-left raw)))))
+                         (list (string-trim raw) (+ bol a 1 lead) (+ bol a)))))))
+
 (defun vidiot-gt--row-anchor (pos)
-  "Return where POS is, as (ID OCCURRENCE CELL OFFSET), or nil.
+  "Return where POS is, as (ID OCCURRENCE CELL TEXT OFFSET), or nil.
 That is when POS is on a table row with a video: ID is the video,
 OCCURRENCE how many rows with it come before in the buffer, CELL the
-number of `|' before POS on the line and OFFSET how far POS is past
-the last of them.  Rows can move when a table is rewritten; the anchor
-finds the same place on the same row afterwards."
+number of the cell POS is in, TEXT that cell's text and OFFSET how far
+POS is from the start of the text.  Rows can move and columns appear
+when a table is rewritten; the anchor finds the same text on the same
+row afterwards, or failing that the same cell."
   (save-excursion
     (goto-char pos)
     (let* ((bol (line-beginning-position))
@@ -1371,13 +1484,17 @@ finds the same place on the same row afterwards."
                  (buffer-substring-no-properties bol (line-end-position))))
            (id (and row (cdr (assoc 'video-id row)))))
       (when id
-        (let* ((before (buffer-substring-no-properties bol pos))
-               (cell (seq-count (lambda (c) (eq c ?|)) before))
-               (last-bar (and (> cell 0) (string-match ".*|" before) (match-end 0))))
-          (list id
-                (how-many (vidiot-gt--row-regexp id) (point-min) bol)
-                cell
-                (- (length before) (or last-bar 0))))))))
+        (let* ((cells (vidiot-gt--line-cells))
+               ;; The cell POS is in: the last one opening at or before it.
+               (index (or (cl-position-if (lambda (c) (> (nth 2 c) pos)) cells)
+                          (length cells)))
+               (here (nth (1- index) cells)))
+          (when here
+            (list id
+                  (how-many (vidiot-gt--row-regexp id) (point-min) bol)
+                  index
+                  (car here)
+                  (- pos (nth 1 here)))))))))
 
 (defun vidiot-gt--row-regexp (id)
   "Return the regexp matching a table row whose link is to video ID."
@@ -1385,16 +1502,19 @@ finds the same place on the same row afterwards."
 
 (defun vidiot-gt--anchor-position (anchor)
   "Return the position ANCHOR (see `vidiot-gt--row-anchor') now denotes, or nil."
-  (pcase-let ((`(,id ,occurrence ,cell ,offset) anchor))
+  (pcase-let ((`(,id ,occurrence ,index ,text ,offset) anchor))
     (save-excursion
       (goto-char (point-min))
       (when (re-search-forward (vidiot-gt--row-regexp id) nil t (1+ occurrence))
         (beginning-of-line)
-        (let ((eol (line-end-position)))
-          (when (or (zerop cell) (search-forward "|" eol t cell))
-            (min (+ (point) offset)
-                 (save-excursion
-                   (if (search-forward "|" eol t) (1- (point)) eol)))))))))
+        (let* ((cells (vidiot-gt--line-cells))
+               ;; The same text, when it says which cell (empty cells do not).
+               (same (and (not (string-empty-p text))
+                          (seq-find (lambda (c) (equal (car c) text)) cells)))
+               (cell (or same (nth (1- index) cells))))
+          (when cell
+            (+ (nth 1 cell)
+               (max 0 (min offset (if same (length text) (length (car cell))))))))))))
 
 (defmacro vidiot-gt--keeping-point-on-rows (&rest body)
   "Run BODY, then put point back on the table row and cell it was on.
@@ -2109,7 +2229,8 @@ in a list (`conflict', `orphan') are kept, marked."
                                   row
                                   (or (cdr (assq 'min-length params)) 0)
                                   (cdr (assq 'since params))
-                                  (cdr (assq 'match params))))
+                                  (cdr (assq 'match params))
+                                  (cdr (assq 'type params))))
                                (vidiot-gt--newest-first (nreverse copies))))
          (newest (cdr (assq 'newest params)))
          (chosen (if newest (seq-take selected newest) selected))
@@ -2147,7 +2268,8 @@ The whole rebuild, notes copied to lists included, is one undo step."
            (car (vidiot-gt--summary-table-at-directive))
            (if rows
                (vidiot-gt--aligned-table
-                (if (equal (cdr (assq 'reverse params)) "t") (reverse rows) rows))
+                (if (equal (cdr (assq 'reverse params)) "t") (reverse rows) rows)
+                t)
              ""))
           ;; Record the rebuild on the summary line, in the same undo step.
           (goto-char start)
