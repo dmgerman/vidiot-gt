@@ -635,7 +635,7 @@ Column            Description                                             Exampl
 ‘date’, ‘notes’   Yours, named by ‘vidiot-gt-user-column-names’           ‘2026-11-29’, ‘fun’
 ‘type’            ‘video’ or ‘stream’ (a live stream, live or upcoming)   ‘stream’
 ‘duration’        Video length                                            ‘7:13’, ‘1:23:45’
-‘published’       Date the video was published                            ‘2024-01-15’
+‘published’       Date the video was published, where you are             ‘2024-01-15’
 ‘video’           Org link to the video, its ID as the label              ‘[[https://...][abc123]]’
 ‘title’           Video title                                             ‘Video Title Here’
 
@@ -675,6 +675,12 @@ else the summary row stays, marked.
 
    Tables written before the status column are read as they are and get
 it on their next update.
+
+   The ‘published’ date is your local date: a video published at 20:00
+UTC shows the next day in Japan.  It agrees with ‘:since’, which also
+counts in local dates.  Rows written before this change keep the UTC
+date they were given until they are fetched again (a ‘C-u’ full scrape
+updates them all).
 
 
 File: vidiot-gt.info,  Node: Choosing the columns,  Next: Headings,  Prev: Status,  Up: Table Format
@@ -1077,27 +1083,27 @@ Node: 4 Update Behavior21629
 Node: 5 Summaries24949
 Node: Table Format28284
 Node: Status30017
-Node: Choosing the columns31071
-Node: Headings33040
-Node: Subtitle Files34677
-Node: Configuration36530
-Node: API Key36860
-Node: Max Results Per Request37015
-Node: Directive Prefix37234
-Node: Note Columns37637
-Node: Table Formats38791
-Node: Summary Directive39138
-Node: Background Updates39368
-Node: Scrape Margin39673
-Node: Authinfo Lookup Coordinates40056
-Node: Requirements40489
-Node: API Quota40704
-Node: Troubleshooting42937
-Node: ``YouTube API key not set''43161
-Node: ``YouTube API error ...''43656
-Node: Table not updating44057
-Node: Info manual44371
-Node: License45077
+Node: Choosing the columns31384
+Node: Headings33353
+Node: Subtitle Files34990
+Node: Configuration36843
+Node: API Key37173
+Node: Max Results Per Request37328
+Node: Directive Prefix37547
+Node: Note Columns37950
+Node: Table Formats39104
+Node: Summary Directive39451
+Node: Background Updates39681
+Node: Scrape Margin39986
+Node: Authinfo Lookup Coordinates40369
+Node: Requirements40802
+Node: API Quota41017
+Node: Troubleshooting43250
+Node: ``YouTube API key not set''43474
+Node: ``YouTube API error ...''43969
+Node: Table not updating44370
+Node: Info manual44684
+Node: License45390
 
 End Tag Table
 

@@ -314,6 +314,9 @@ on playlist URLs.
 
 ### Times
 
+Published dates are local dates too: `vidiot-gt--format-date` turns
+the API's UTC time into the date in `vidiot-gt--time-zone` (nil =
+local; the test suite sets "UTC0" so it runs the same everywhere).
 `vidiot-gt--now` is local time with its UTC offset
 (`%Y-%m-%dT%H:%M:%S%:z`, user's choice 2026-11-29); the `timestamp`
 type reads `Z` or `+HH:MM`/`-HH:MM`.  Lists record `:scraped`;

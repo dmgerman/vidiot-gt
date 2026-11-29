@@ -534,7 +534,7 @@ separator:
 | =date=, =notes= | Yours, named by =vidiot-gt-user-column-names= | =2026-11-29=, =fun=       |
 | =type=     | =video= or =stream= (a live stream, live or upcoming) | =stream=                  |
 | =duration= | Video length                                       | =7:13=, =1:23:45=         |
-| =published= | Date the video was published                      | =2024-01-15=              |
+| =published= | Date the video was published, where you are       | =2024-01-15=              |
 | =video=    | Org link to the video, its ID as the label         | =[[https://...][abc123]]= |
 | =title=    | Video title                                        | =Video Title Here=        |
 
@@ -564,6 +564,12 @@ status, else the summary row stays, marked.
 
 Tables written before the status column are read as they are and get
 it on their next update.
+
+The =published= date is your local date: a video published at 20:00
+UTC shows the next day in Japan.  It agrees with =:since=, which also
+counts in local dates.  Rows written before this change keep the UTC
+date they were given until they are fetched again (a =C-u= full scrape
+updates them all).
 
 ** Choosing the columns
 

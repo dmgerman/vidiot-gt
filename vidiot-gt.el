@@ -338,13 +338,25 @@ corresponding filter rather than being kept on a guess."
        (or (null type)
            (equal (cdr (assoc 'type video)) type))))
 
+(defvar vidiot-gt--time-zone nil
+  "The time zone of the dates in tables: nil for the local one.
+The tests set it, so their dates do not depend on where they run.")
+
 (defun vidiot-gt--format-date (iso8601-date)
-  "Extract and format the date from ISO8601-DATE to YYYY-MM-DD.
-Return \"N/A\" if ISO8601-DATE is nil or invalid."
-  (if (and iso8601-date
-           (string-match "^\\([0-9]\\{4\\}-[0-9]\\{2\\}-[0-9]\\{2\\}\\)" iso8601-date))
-      (match-string 1 iso8601-date)
-    "N/A"))
+  "Return the local date, YYYY-MM-DD, of ISO8601-DATE.
+A time (the API gives UTC) is shown as the date where you are, in
+`vidiot-gt--time-zone'; a bare date is kept.  Return \"N/A\" if
+ISO8601-DATE is nil or invalid."
+  (cond
+   ((null iso8601-date) "N/A")
+   ((string-match-p "\\`[0-9]\\{4\\}-[0-9]\\{2\\}-[0-9]\\{2\\}T" iso8601-date)
+    (condition-case nil
+        (format-time-string "%Y-%m-%d" (encode-time (iso8601-parse iso8601-date))
+                            vidiot-gt--time-zone)
+      (error (substring iso8601-date 0 10))))
+   ((string-match "\\`\\([0-9]\\{4\\}-[0-9]\\{2\\}-[0-9]\\{2\\}\\)" iso8601-date)
+    (match-string 1 iso8601-date))
+   (t "N/A")))
 
 (defun vidiot-gt--make-video-url (video-id)
   "Construct YouTube video URL from VIDEO-ID."

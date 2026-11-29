@@ -25,6 +25,11 @@
                (file-name-directory (or load-file-name buffer-file-name)))))
 (require 'vidiot-gt)
 
+;; Dates in the tables are local dates; the suite pins the zone so its
+;; results do not depend on where it runs (CI in UTC, the author in
+;; Japan).  Tests about the zone bind it themselves.
+(setq vidiot-gt--time-zone "UTC0")
+
 ;;; URL parsing
 
 (ert-deftest vidiot-gt-test/extract-playlist-id ()
@@ -4106,6 +4111,31 @@ buffer (display spaces in Org 10) must not travel into the user's buffer."
       (goto-char (point-min))
       (vidiot-gt-update-at-point)
       (should-not (text-property-not-all (point-min) (point-max) 'display nil)))))
+
+;;; Published dates in local time
+
+(ert-deftest vidiot-gt-test/published-date-is-local ()
+  "A publication time is shown as its date where you are."
+  (dolist (case '(("JST-9" "2026-11-29T20:00:00Z" "2026-11-30")
+                  ("UTC0" "2026-11-29T20:00:00Z" "2026-11-29")
+                  ("EST5" "2026-11-30T03:00:00Z" "2026-11-29")
+                  ("JST-9" "2026-11-29" "2026-11-29")))
+    (let ((vidiot-gt--time-zone (car case)))
+      (should (equal (vidiot-gt--format-date (nth 1 case)) (nth 2 case))))))
+
+(ert-deftest vidiot-gt-test/fetched-row-has-the-local-date ()
+  "A row fetched late in the UTC day carries the next day's date in Japan."
+  (let ((vidiot-gt--time-zone "JST-9"))
+    (vidiot-gt-test--with-scrape
+        '((("v1" "2026-11-29T20:00:00Z" "one")))
+        1
+      (with-temp-buffer
+        (org-mode)
+        (insert "#+VIDIOT-GT_LIST: https://www.youtube.com/@x/videos :channel-id=UCx\n")
+        (goto-char (point-min))
+        (vidiot-gt-update-at-point)
+        (should (equal (cdr (assoc 'published (car (vidiot-gt-test--parsed-rows))))
+                       "2026-11-30"))))))
 
 ;;; Fixture: a real org file's playlist section
 
