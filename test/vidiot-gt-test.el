@@ -154,8 +154,8 @@
   (let ((row (vidiot-gt--parse-table-row
               "| 0 | watched | important | 7:13 | 2024-01-15 | [[https://www.youtube.com/watch?v=abc123][abc123]] | Some Title |")))
     (should (equal (cdr (assoc 'index row)) "0"))
-    (should (equal (cdr (assoc 'note1 row)) "watched"))
-    (should (equal (cdr (assoc 'note2 row)) "important"))
+    (should (equal (vidiot-gt-test--note row 0) "watched"))
+    (should (equal (vidiot-gt-test--note row 1) "important"))
     (should (equal (cdr (assoc 'duration row)) "7:13"))
     (should (equal (cdr (assoc 'published row)) "2024-01-15"))
     (should (equal (cdr (assoc 'video-id row)) "abc123"))
@@ -177,16 +177,15 @@
                   (url . "https://www.youtube.com/watch?v=abc123")))
          (row (vidiot-gt--video-to-row 5 video)))
     (should (equal (cdr (assoc 'index row)) "5"))
-    (should (equal (cdr (assoc 'note1 row)) ""))
-    (should (equal (cdr (assoc 'note2 row)) ""))
+    (should (equal (vidiot-gt-test--note row 0) ""))
+    (should (equal (vidiot-gt-test--note row 1) ""))
     (should (equal (cdr (assoc 'duration row)) "7:13"))
     (should (equal (cdr (assoc 'title row)) "Hello"))
     (should (equal (cdr (assoc 'video-id row)) "abc123"))))
 
 (ert-deftest vidiot-gt-test/row-to-string-roundtrip ()
   (let* ((row `((index . "3")
-                (note1 . "seen")
-                (note2 . "ok")
+                (notes . ("seen" "ok"))
                 (duration . "1:02")
                 (published . "2024-01-15")
                 (url . "[[https://www.youtube.com/watch?v=abc123][abc123]]")
@@ -195,18 +194,21 @@
          (s (vidiot-gt--row-to-string row))
          (parsed (vidiot-gt--parse-table-row s)))
     (should (equal (cdr (assoc 'index parsed)) "3"))
-    (should (equal (cdr (assoc 'note1 parsed)) "seen"))
-    (should (equal (cdr (assoc 'note2 parsed)) "ok"))
+    (should (equal (vidiot-gt-test--note parsed 0) "seen"))
+    (should (equal (vidiot-gt-test--note parsed 1) "ok"))
     (should (equal (cdr (assoc 'video-id parsed)) "abc123"))
     (should (equal (cdr (assoc 'title parsed)) "T"))))
 
 ;;; Merge logic
 
+(defun vidiot-gt-test--note (row n)
+  "Return the Nth note (from 0) of table ROW."
+  (nth n (cdr (assoc 'notes row))))
+
 (defun vidiot-gt-test--mkrow (index note1 note2 vid title)
-  "Build a table row alist for tests."
+  "Build a table row alist for tests, with notes NOTE1 and NOTE2."
   `((index . ,index)
-    (note1 . ,note1)
-    (note2 . ,note2)
+    (notes . (,note1 ,note2))
     (duration . "0:00")
     (published . "2024-01-01")
     (url . ,(format "[[https://www.youtube.com/watch?v=%s][%s]]" vid vid))
@@ -221,9 +223,9 @@
          (merged (vidiot-gt--merge-rows old new))
          (by-vid (mapcar (lambda (r) (cons (cdr (assoc 'video-id r)) r)) merged)))
     (should (equal (length merged) 2))
-    (should (equal (cdr (assoc 'note1 (cdr (assoc "v1" by-vid)))) "watched"))
-    (should (equal (cdr (assoc 'note2 (cdr (assoc "v1" by-vid)))) "important"))
-    (should (equal (cdr (assoc 'note2 (cdr (assoc "v2" by-vid)))) "todo"))
+    (should (equal (vidiot-gt-test--note (cdr (assoc "v1" by-vid)) 0) "watched"))
+    (should (equal (vidiot-gt-test--note (cdr (assoc "v1" by-vid)) 1) "important"))
+    (should (equal (vidiot-gt-test--note (cdr (assoc "v2" by-vid)) 1) "todo"))
     ;; Titles refresh from the new fetch even though notes stick.
     (should (equal (cdr (assoc 'title (cdr (assoc "v1" by-vid)))) "new-title-1"))))
 
@@ -235,7 +237,7 @@
          (by-vid (mapcar (lambda (r) (cons (cdr (assoc 'video-id r)) r)) merged)))
     (should (equal (length merged) 2))
     (should (equal (cdr (assoc 'index (cdr (assoc "gone" by-vid)))) "7"))
-    (should (equal (cdr (assoc 'note1 (cdr (assoc "gone" by-vid)))) "keep"))
+    (should (equal (vidiot-gt-test--note (cdr (assoc "gone" by-vid)) 0) "keep"))
     (should (equal (cdr (assoc 'index (cdr (assoc "v1" by-vid)))) "0"))))
 
 (ert-deftest vidiot-gt-test/merge-sorts-rows-by-index ()
@@ -277,7 +279,7 @@
          (by-vid (mapcar (lambda (r) (cons (cdr (assoc 'video-id r)) r)) merged)))
     (should (equal (length merged) 1))
     (should (equal (cdr (assoc 'index (cdr (assoc "gone" by-vid)))) "0"))
-    (should (equal (cdr (assoc 'note2 (cdr (assoc "gone" by-vid)))) "starred"))))
+    (should (equal (vidiot-gt-test--note (cdr (assoc "gone" by-vid)) 1) "starred"))))
 
 (ert-deftest vidiot-gt-test/merge-partial-seed ()
   ;; Old table only has some of the new videos; new videos still appear.
@@ -291,11 +293,11 @@
          (by-vid (mapcar (lambda (r) (cons (cdr (assoc 'video-id r)) r)) merged)))
     (should (equal (length merged) 4))
     ;; Preserved notes on the pre-seeded rows.
-    (should (equal (cdr (assoc 'note1 (cdr (assoc "v3" by-vid)))) "note-two"))
-    (should (equal (cdr (assoc 'note1 (cdr (assoc "v4" by-vid)))) "note-three"))
+    (should (equal (vidiot-gt-test--note (cdr (assoc "v3" by-vid)) 0) "note-two"))
+    (should (equal (vidiot-gt-test--note (cdr (assoc "v4" by-vid)) 0) "note-three"))
     ;; New rows come in with empty notes.
-    (should (equal (cdr (assoc 'note1 (cdr (assoc "v1" by-vid)))) ""))
-    (should (equal (cdr (assoc 'note1 (cdr (assoc "v2" by-vid)))) ""))))
+    (should (equal (vidiot-gt-test--note (cdr (assoc "v1" by-vid)) 0) ""))
+    (should (equal (vidiot-gt-test--note (cdr (assoc "v2" by-vid)) 0) ""))))
 
 ;;; Fetch layer with mocked HTTP
 
@@ -832,7 +834,7 @@ rows in is tested on its own (see `vidiot-gt-test/list-is-newest-first')."
           (let ((s (cdr (assoc "v-short" by-vid))))
             (should s)
             (should (equal (cdr (assoc 'index s)) "0"))
-            (should (equal (cdr (assoc 'note1 s)) "oldnote"))))))))
+            (should (equal (vidiot-gt-test--note s 0) "oldnote"))))))))
 
 ;;; :min-length malformed directive rejection
 
@@ -1080,7 +1082,7 @@ rows in is tested on its own (see `vidiot-gt-test/list-is-newest-first')."
              (old (cdr (assoc "v-old" by-vid))))
         (should old)
         (should (equal (cdr (assoc 'index old)) "1"))
-        (should (equal (cdr (assoc 'note1 old)) "oldnote"))))))
+        (should (equal (vidiot-gt-test--note old 0) "oldnote"))))))
 
 ;;; :since / :match malformed directive rejection
 
@@ -1188,7 +1190,7 @@ so an unrelated table further down was parsed, deleted, and replaced."
         ;; One table, refreshed in place -- not a second one appended.
         (should (equal (length rows) 1))
         (should (equal (cdr (assoc 'title (car rows))) "fresh"))
-        (should (equal (cdr (assoc 'note1 (car rows))) "note"))))))
+        (should (equal (vidiot-gt-test--note (car rows) 0) "note"))))))
 
 (ert-deftest vidiot-gt-test/update-all-keeps-each-directive-to-its-own-table ()
   "With two directives in one buffer, each updates only its own table."
@@ -1916,9 +1918,8 @@ PAGES and TOTAL are as for `vidiot-gt-test--scrape-stub'."
       (backward-char 1)
       (insert "seen")
       (vidiot-gt-test--drain)
-      (should (equal (cdr (assoc 'note1
-                                 (seq-find (lambda (r) (equal (cdr (assoc 'video-id r)) "v2"))
-                                           (vidiot-gt-test--parsed-rows))))
+      (should (equal (vidiot-gt-test--note (seq-find (lambda (r) (equal (cdr (assoc 'video-id r)) "v2"))
+                                           (vidiot-gt-test--parsed-rows)) 0)
                      "seen")))))
 
 (ert-deftest vidiot-gt-test/async-changed-directive-is-not-written ()
@@ -2094,11 +2095,11 @@ ROWS are (INDEX NOTE ID TITLE DATE)."
     (re-search-forward "^#\\+VIDIOT-GT_SUMMARY:" nil nil (1+ (or n 0)))
     (mapcar (lambda (r) (list (cdr (assoc 'video-id r))
                               (cdr (assoc 'index r))
-                              (cdr (assoc 'note1 r))))
+                              (vidiot-gt-test--note r 0)))
             (cdr (vidiot-gt--table-at-directive)))))
 
 (defun vidiot-gt-test--source-note (id)
-  "Return note1 of the first list row for video ID."
+  "Return the first note of the first list row for video ID."
   (save-excursion
     (goto-char (point-min))
     (re-search-forward (format "^| [0-9]+ | \\([^|]*\\)|.*v=%s\\]" (regexp-quote id)))
@@ -2599,6 +2600,177 @@ the newest."
                    '(t ((reverse . "t")))))
     (should (equal (car (vidiot-gt--parse-summary-args ":reverse=maybe")) nil))))
 
+;;; Number of note columns: `vidiot-gt-user-columns'
+
+(defun vidiot-gt-test--first-row-cells ()
+  "Return the trimmed cells of the first table row in the buffer."
+  (save-excursion
+    (goto-char (point-min))
+    (re-search-forward "^|")
+    (mapcar #'string-trim
+            (split-string (buffer-substring-no-properties (line-beginning-position)
+                                                          (line-end-position))
+                          "|" t))))
+
+(ert-deftest vidiot-gt-test/parse-reads-notes-between-the-fixed-columns ()
+  "A row's notes are the cells between its first and its last four,
+however many there are."
+  (dolist (case '(("| 3 | 7:13 | 2024-01-15 | [[https://www.youtube.com/watch?v=a][a]] | T |" nil)
+                  ("| 3 | x | 7:13 | 2024-01-15 | [[https://www.youtube.com/watch?v=a][a]] | T |" ("x"))
+                  ("| 3 | x | | z | w | 7:13 | 2024-01-15 | [[https://www.youtube.com/watch?v=a][a]] | T |"
+                   ("x" "" "z" "w"))))
+    (let ((row (vidiot-gt--parse-table-row (car case))))
+      (should (equal (cdr (assoc 'notes row)) (cadr case)))
+      (should (equal (cdr (assoc 'duration row)) "7:13"))
+      (should (equal (cdr (assoc 'video-id row)) "a"))
+      (should (equal (cdr (assoc 'title row)) "T")))))
+
+(ert-deftest vidiot-gt-test/user-columns-zero ()
+  "With no note columns, rows have five cells and none is ever annotated."
+  (let ((vidiot-gt-user-columns 0))
+    (should (equal (length (split-string (vidiot-gt--row-to-string
+                                          (vidiot-gt--video-to-row
+                                           0 '((id . "a") (title . "T") (duration . "PT1M")
+                                               (published . "2026-11-01")
+                                               (url . "https://www.youtube.com/watch?v=a"))))
+                                         "|" t))
+                   5))
+    (should (equal (vidiot-gt-test--ids-after-update
+                    "https://www.youtube.com/playlist?list=PL_TEST"
+                    (vidiot-gt-test--fake-videos vidiot-gt-test--three-videos))
+                   '("v1" "v2" "v3")))
+    (with-temp-buffer
+      (should (equal (length (vidiot-gt-test--first-row-cells-after
+                              (vidiot-gt-test--fake-videos vidiot-gt-test--three-videos)))
+                     5)))))
+
+(defun vidiot-gt-test--first-row-cells-after (fetched &optional seed)
+  "Update a list over FETCHED, its table first SEED; return the first row's cells."
+  (cl-letf (((symbol-function 'vidiot-gt--fetch-all-videos)
+             (lambda (_id &rest _) (vidiot-gt-test--fetch-result fetched))))
+    (with-temp-buffer
+      (org-mode)
+      (insert "#+VIDIOT-GT_LIST: https://www.youtube.com/playlist?list=PL_TEST\n" (or seed ""))
+      (goto-char (point-min))
+      (vidiot-gt-update-at-point)
+      (vidiot-gt-test--first-row-cells))))
+
+(ert-deftest vidiot-gt-test/user-columns-more-adds-empty-columns ()
+  "Raising the number adds empty note columns and keeps the notes there."
+  (let ((vidiot-gt-user-columns 3))
+    (should (equal (vidiot-gt-test--first-row-cells-after
+                    (vidiot-gt-test--fake-videos '(("v1" "2026-11-01" "one")))
+                    (concat (vidiot-gt-test--row-line "0" "seen" "v1" "one") "\n"))
+                   '("0" "seen" "" "" "10:00" "2026-11-01"
+                     "[[https://www.youtube.com/watch?v=v1][v1]]" "one")))))
+
+(ert-deftest vidiot-gt-test/user-columns-third-note-annotates ()
+  "A note in any note column keeps a row that left the fetch."
+  (let ((vidiot-gt-user-columns 3))
+    (should (equal (vidiot-gt-test--ids-after-update-seeded
+                    "https://www.youtube.com/playlist?list=PL_TEST"
+                    (vidiot-gt-test--fake-videos '(("v1" "2026-11-01" "one")))
+                    (concat "| 0 |  |  | kept | 10:00 | 2026-10-01 | "
+                            "[[https://www.youtube.com/watch?v=v0][v0]] | zero |\n"))
+                   '("v0" "v1")))))
+
+(defun vidiot-gt-test--ids-after-update-seeded (directive-args fetched seed)
+  "Like `vidiot-gt-test--ids-after-update', with SEED as the existing table."
+  (cl-letf (((symbol-function 'vidiot-gt--fetch-all-videos)
+             (lambda (_id &rest _) (vidiot-gt-test--fetch-result fetched))))
+    (with-temp-buffer
+      (org-mode)
+      (insert "#+VIDIOT-GT_LIST: " directive-args "\n" seed)
+      (goto-char (point-min))
+      (vidiot-gt-update-at-point)
+      (sort (mapcar (lambda (r) (cdr (assoc 'video-id r))) (vidiot-gt-test--parsed-rows))
+            #'string<))))
+
+(ert-deftest vidiot-gt-test/user-columns-fewer-refuses-the-table ()
+  "A table with more note columns than the option is not updated, nor fetched."
+  (let ((vidiot-gt-user-columns 1))
+    (cl-letf (((symbol-function 'vidiot-gt--fetch-all-videos)
+               (lambda (_id &rest _) (error "should not have been called"))))
+      (with-temp-buffer
+        (org-mode)
+        (let ((before (concat "#+VIDIOT-GT_LIST: https://www.youtube.com/playlist?list=PL_TEST\n"
+                              (vidiot-gt-test--row-line "0" "seen" "v1" "one") "\n")))
+          (insert before)
+          (goto-char (point-min))
+          (let ((err (should-error (vidiot-gt-update-at-point) :type 'user-error)))
+            (should (string-match-p "2 note columns.*vidiot-gt-user-columns is 1"
+                                    (error-message-string err))))
+          (should (equal (buffer-string) before)))))))
+
+(ert-deftest vidiot-gt-test/user-columns-refused-list-leaves-the-others ()
+  "In `update-all' a refused list is reported and the other lists update."
+  (let ((vidiot-gt-user-columns 1)
+        (messages nil))
+    (cl-letf (((symbol-function 'vidiot-gt--fetch-all-videos)
+               (lambda (_id &rest _)
+                 (vidiot-gt-test--fetch-result
+                  (vidiot-gt-test--fake-videos '(("v9" "2026-11-01" "nine"))))))
+              ((symbol-function 'message)
+               (lambda (fmt &rest args) (push (and fmt (apply #'format fmt args)) messages))))
+      (with-temp-buffer
+        (org-mode)
+        (insert "#+VIDIOT-GT_LIST: https://www.youtube.com/playlist?list=PL_WIDE\n"
+                (vidiot-gt-test--row-line "0" "seen" "v1" "one") "\n\n"
+                "#+VIDIOT-GT_LIST: https://www.youtube.com/playlist?list=PL_OK\n")
+        (vidiot-gt-update-all)
+        (should (equal (sort (mapcar (lambda (r) (cdr (assoc 'video-id r)))
+                                     (vidiot-gt-test--parsed-rows))
+                             #'string<)
+                       '("v1" "v9")))
+        (should (seq-some (lambda (m) (and m (string-match-p "list=PL_WIDE.*2 note columns" m)))
+                          messages))))))
+
+(ert-deftest vidiot-gt-test/async-user-columns-refused-at-start ()
+  "In the background, a table with too many note columns is refused at once."
+  (let ((vidiot-gt-user-columns 1))
+    (vidiot-gt-test--with-async
+        (vidiot-gt-test--uploads-responder vidiot-gt-test--three-pages 5)
+      (with-temp-buffer
+        (vidiot-gt-test--seed-old-table "https://www.youtube.com/@x/videos")
+        (search-forward "| 0 |  |")
+        (backward-char 1)
+        (insert "seen")
+        (goto-char (point-min))
+        (should-error (vidiot-gt-update-at-point) :type 'user-error)
+        (should (null vidiot-gt-test--async-queue))
+        (should (null (vidiot-gt-test--jobs)))))))
+
+(ert-deftest vidiot-gt-test/summary-user-columns ()
+  "Summaries have the same note columns; a third note flows to its list."
+  (let ((vidiot-gt-user-columns 3))
+    (vidiot-gt-test--with-summary-clock
+      (with-temp-buffer
+        (org-mode)
+        (insert "* A\n#+VIDIOT-GT_LIST: https://www.youtube.com/@a\n"
+                "| 0 |  |  |  | 10:00 | 2026-11-20 | [[https://www.youtube.com/watch?v=a1][a1]] | a one |\n\n"
+                "* S\n#+VIDIOT-GT_SUMMARY:\n"
+                "| [[vidiot-gt:a1][A]] |  |  | third | 10:00 | 2026-11-20 | "
+                "[[https://www.youtube.com/watch?v=a1][a1]] | a one |\n")
+        (vidiot-gt-test--update-summary)
+        (goto-char (point-min))
+        (should (equal (vidiot-gt-test--first-row-cells)
+                       '("0" "" "" "third" "10:00" "2026-11-20"
+                         "[[https://www.youtube.com/watch?v=a1][a1]]" "a one")))))))
+
+(ert-deftest vidiot-gt-test/summary-user-columns-refused ()
+  "A summary table with more note columns than the option is not rebuilt."
+  (let ((vidiot-gt-user-columns 1))
+    (vidiot-gt-test--with-summary-clock
+      (with-temp-buffer
+        (org-mode)
+        (let ((before (concat "* S\n#+VIDIOT-GT_SUMMARY:\n"
+                              (vidiot-gt-test--summary-line "[[vidiot-gt:a1][A]]" "x" "a1" "a one"
+                                                           "2026-11-20")
+                              "\n")))
+          (insert before)
+          (should-error (vidiot-gt-test--update-summary) :type 'user-error)
+          (should (equal (buffer-string) before)))))))
+
 ;;; Fixture: a real org file's playlist section
 
 (defconst vidiot-gt-test--fixture
@@ -2697,15 +2869,15 @@ of the videos list; the rest are older streams and two shorts."
                             rs)))
          (blank (lambda (r)
                   (mapcar (lambda (cell)
-                            (if (memq (car cell) '(note1 note2))
-                                (cons (car cell) "")
+                            (if (eq (car cell) 'notes)
+                                (cons 'notes (list "" ""))
                               (cons (car cell) (cdr cell))))
                           r))))
-    (should (equal (cdr (assoc 'note1 (funcall noted rows))) "yes, i watch it"))
+    (should (equal (vidiot-gt-test--note (funcall noted rows) 0) "yes, i watch it"))
     ;; Refetched without notes: the notes come back from the old row.
     (let ((merged (vidiot-gt--merge-rows rows (mapcar blank rows))))
-      (should (equal (cdr (assoc 'note1 (funcall noted merged))) "yes, i watch it"))
-      (should (equal (cdr (assoc 'note2 (funcall noted merged))) "No")))
+      (should (equal (vidiot-gt-test--note (funcall noted merged) 0) "yes, i watch it"))
+      (should (equal (vidiot-gt-test--note (funcall noted merged) 1) "No")))
     ;; Gone from the fetch: only the annotated row is kept.
     (should (equal (mapcar (lambda (r) (cdr (assoc 'video-id r)))
                            (vidiot-gt--merge-rows rows nil))

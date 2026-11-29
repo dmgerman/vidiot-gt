@@ -276,6 +276,26 @@ also take `:name` (type `text`), their name in summaries.
   of the batch (`vidiot-gt--wait-summary`), rebuilt by
   `vidiot-gt--batch-advance` when no list is queued or running.
 
+### Note Columns
+
+`vidiot-gt-user-columns` (global defcustom, user's decision
+2026-11-28: no per-file or per-directive form) sets how many note
+columns tables have.  Rows carry `(notes . LIST)`.
+
+- `vidiot-gt--parse-table-row` reads the first cell and the last four
+  (duration, date, link, title) and takes everything between as notes,
+  so parsing never depends on the option.
+- `vidiot-gt--row-to-string` pads the notes to the option
+  (`vidiot-gt--pad-notes`); it never drops one.
+- `vidiot-gt--check-note-columns` refuses (user-error, nothing
+  written) a table with more notes than the option: in the sync update
+  before any request, in `vidiot-gt--start-update` and again in
+  `vidiot-gt--job-write`, and for a summary over its own table and
+  every source (`vidiot-gt--check-summary-note-columns`).  The sync
+  `update-all` loop reports a refused list and goes on.
+- Annotated = any note non-empty; a summary note is `copy` when the
+  list row has no note at all.
+
 ### Update Flow Notes
 
 - The date column comes from `contentDetails.videoPublishedAt`, not
@@ -294,8 +314,7 @@ also take `:name` (type `text`), their name in summaries.
 | Column | Content | Description |
 |--------|---------|-------------|
 | 1 | Index | Video position (0 = the oldest video); rows are shown newest first |
-| 2 | Note1 | User manual note (preserved on update) |
-| 3 | Note2 | User manual note (preserved on update) |
+| 2.. | Notes | `vidiot-gt-user-columns` note columns (default 2), preserved on update |
 | 4 | Duration | Video length (HH:MM:SS or MM:SS) |
 | 5 | Published | Date the video was published, from `contentDetails.videoPublishedAt` (YYYY-MM-DD) |
 | 6 | URL | Org link `[[url][video-id]]` |
@@ -357,8 +376,7 @@ also take `:name` (type `text`), their name in summaries.
 **Table Row alist:**
 ```elisp
 '((index . "0")
-  (note1 . "")
-  (note2 . "")
+  (notes . ("" ""))      ; one per note column
   (duration . "1:02:03")
   (published . "2024-01-15")
   (url . "[[https://...][VIDEO_ID]]")

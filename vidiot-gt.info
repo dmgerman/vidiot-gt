@@ -87,6 +87,7 @@ Configuration
 * API Key::
 * Max Results Per Request::
 * Directive Prefix::
+* Note Columns::
 * Summary Directive::
 * Background Updates::
 * Scrape Margin::
@@ -435,7 +436,9 @@ File: vidiot-gt.info,  Node: 3 Add Manual Notes,  Next: 4 Update Behavior,  Prev
 3. Add Manual Notes
 ===================
 
-The second and third columns are reserved for manual notes:
+The columns after the first are yours to write in: two by default, set
+by ‘vidiot-gt-user-columns’ (see _Note Columns_ under _Configuration_).
+With the default, columns 2 and 3:
 
      | 0  | watched | important |  7:13 | 2024-01-15 | [[...][...]] | Video Title |
      | 1  |         | to-review | 12:45 | 2024-01-20 | [[...][...]] | Another Video |
@@ -488,7 +491,7 @@ only noticed by a full scrape.
    • Existing videos retain their manual notes.
    • A row that is no longer fetched -- because it was filtered out by a
      directive parameter or removed from the playlist -- is kept in the
-     table *only when it carries an annotation* in column 2 or 3.  It
+     table *only when it carries an annotation* in a note column.  It
      keeps the index it was last given, and the table is sorted by index
      (newest first, or oldest first with ‘:reverse=t’), so it remains in
      the same position instead of moving to the end.
@@ -554,15 +557,18 @@ File: vidiot-gt.info,  Node: Table Format,  Next: Subtitle Files,  Prev: Usage, 
 Table Format
 ************
 
-Column   Description                                   Example
------------------------------------------------------------------------------------
-1        Playlist position (0 = the oldest video)      ‘0’, ‘1’, ‘19999’
-2        Manual note column 1                          ‘watched’
-3        Manual note column 2                          ‘important’
-4        Video duration                                ‘7:13’, ‘1:23:45’
-5        Date the video was published (ISO format)     ‘2024-01-15’
-6        Video URL (org link with video ID as label)   ‘[[https://...][abc123]]’
-7        Video title                                   ‘Video Title Here’
+Column   Description                                Example
+------------------------------------------------------------------------
+1        Playlist position (0 = the oldest video)   ‘0’, ‘1’, ‘19999’
+2        Manual note column 1                       ‘watched’
+3        Manual note column 2                       ‘important’
+
+   With ‘vidiot-gt-user-columns’ other than 2, the note columns are that
+many, and the columns after them move along.
+4   Video duration                                ‘7:13’, ‘1:23:45’
+5   Date the video was published (ISO format)     ‘2024-01-15’
+6   Video URL (org link with video ID as label)   ‘[[https://...][abc123]]’
+7   Video title                                   ‘Video Title Here’
 
 
 File: vidiot-gt.info,  Node: Subtitle Files,  Next: Configuration,  Prev: Table Format,  Up: Top
@@ -621,6 +627,7 @@ Configuration
 * API Key::
 * Max Results Per Request::
 * Directive Prefix::
+* Note Columns::
 * Summary Directive::
 * Background Updates::
 * Scrape Margin::
@@ -643,7 +650,7 @@ Max Results Per Request
      (setq vidiot-gt-max-results 50)  ; Default: 50
 
 
-File: vidiot-gt.info,  Node: Directive Prefix,  Next: Summary Directive,  Prev: Max Results Per Request,  Up: Configuration
+File: vidiot-gt.info,  Node: Directive Prefix,  Next: Note Columns,  Prev: Max Results Per Request,  Up: Configuration
 
 Directive Prefix
 ================
@@ -655,7 +662,27 @@ directives in your files must be renamed to match.
      (setq vidiot-gt-directive "#+VIDIOT-GT_LIST")  ; Default
 
 
-File: vidiot-gt.info,  Node: Summary Directive,  Next: Background Updates,  Prev: Directive Prefix,  Up: Configuration
+File: vidiot-gt.info,  Node: Note Columns,  Next: Summary Directive,  Prev: Directive Prefix,  Up: Configuration
+
+Note Columns
+============
+
+How many note columns tables have, after the first column: 2 by default,
+0 for none.
+
+     (setq vidiot-gt-user-columns 2)  ; Default
+
+   It is one setting for every table.  When you raise it, each table
+gets the new columns, empty, on its next update.  When you lower it, a
+table that still has more note columns is not updated: the update stops
+with an error naming the table, and changes nothing, so no note is lost.
+Remove the extra columns yourself (‘M-x org-table-delete-column’) or
+raise the setting again.  ‘vidiot-gt-update-all’ reports such a table
+and updates the others; a summary is not rebuilt while it, or any list
+it reads, has too many note columns.
+
+
+File: vidiot-gt.info,  Node: Summary Directive,  Next: Background Updates,  Prev: Note Columns,  Up: Configuration
 
 Summary Directive
 =================
@@ -803,35 +830,36 @@ option) any later version.  See ‘LICENSE’ for details.
 
 Tag Table:
 Node: Top219
-Node: Features4664
-Node: Installation6429
-Node: 1 Get a YouTube API Key6699
-Node: 2 Install the Package7076
-Node: 3 Configure API Key7362
-Node: Usage7979
-Node: 1 Add Playlist References8317
-Node: 2 Generate/Update Tables15749
-Node: 3 Add Manual Notes18792
-Node: 4 Update Behavior19257
-Node: 5 Summaries22493
-Node: Table Format24630
-Node: Subtitle Files25438
-Node: Configuration27291
-Node: API Key27586
-Node: Max Results Per Request27741
-Node: Directive Prefix27960
-Node: Summary Directive28368
-Node: Background Updates28601
-Node: Scrape Margin28906
-Node: Authinfo Lookup Coordinates29289
-Node: Requirements29707
-Node: API Quota29922
-Node: Troubleshooting30474
-Node: ``YouTube API key not set''30698
-Node: ``YouTube API error ...''30939
-Node: Table not updating31340
-Node: Info manual31654
-Node: License32360
+Node: Features4681
+Node: Installation6446
+Node: 1 Get a YouTube API Key6716
+Node: 2 Install the Package7093
+Node: 3 Configure API Key7379
+Node: Usage7996
+Node: 1 Add Playlist References8334
+Node: 2 Generate/Update Tables15766
+Node: 3 Add Manual Notes18809
+Node: 4 Update Behavior19396
+Node: 5 Summaries22632
+Node: Table Format24769
+Node: Subtitle Files25657
+Node: Configuration27510
+Node: API Key27822
+Node: Max Results Per Request27977
+Node: Directive Prefix28196
+Node: Note Columns28599
+Node: Summary Directive29418
+Node: Background Updates29647
+Node: Scrape Margin29952
+Node: Authinfo Lookup Coordinates30335
+Node: Requirements30753
+Node: API Quota30968
+Node: Troubleshooting31520
+Node: ``YouTube API key not set''31744
+Node: ``YouTube API error ...''31985
+Node: Table not updating32386
+Node: Info manual32700
+Node: License33406
 
 End Tag Table
 

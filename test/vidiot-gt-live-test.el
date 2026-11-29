@@ -57,6 +57,10 @@ Skips the test on network/API failure."
                     vidiot-gt-live-test/playlist-id)))
     (error (ert-skip (format "Live fetch failed: %s" (error-message-string err))))))
 
+(defun vidiot-gt-live-test--note (row n)
+  "Return the Nth note (from 0) of table ROW."
+  (nth n (cdr (assoc 'notes row))))
+
 (defun vidiot-gt-live-test--seed-row (index note1 note2 video-id title)
   "Build a table row string for a seeded old row."
   (format "| %-2s | %s | %s | %5s | %s | [[https://www.youtube.com/watch?v=%s][%s]] | %s |"
@@ -122,12 +126,12 @@ Skips the test on network/API failure."
           (should (equal (length rows) (length ids)))
           (let ((a (cdr (assoc vid-a by-vid))))
             (should a)
-            (should (equal (cdr (assoc 'note1 a)) "watched"))
-            (should (equal (cdr (assoc 'note2 a)) "important")))
+            (should (equal (vidiot-gt-live-test--note a 0) "watched"))
+            (should (equal (vidiot-gt-live-test--note a 1) "important")))
           (let ((b (cdr (assoc vid-b by-vid))))
             (should b)
-            (should (equal (cdr (assoc 'note1 b)) "todo"))
-            (should (equal (cdr (assoc 'note2 b)) "review"))))))))
+            (should (equal (vidiot-gt-live-test--note b 0) "todo"))
+            (should (equal (vidiot-gt-live-test--note b 1) "review"))))))))
 
 (ert-deftest vidiot-gt-live-test/removed-video-keeps-index ()
   "A seeded video absent from the playlist is preserved with its own index
@@ -157,14 +161,14 @@ and its note intact."
           (let ((gone (cdr (assoc gone-vid by-vid))))
             (should gone)
             (should (equal (cdr (assoc 'index gone)) "99"))
-            (should (equal (cdr (assoc 'note1 gone)) "keepthis"))
-            (should (equal (cdr (assoc 'note2 gone)) "was-here")))
+            (should (equal (vidiot-gt-live-test--note gone 0) "keepthis"))
+            (should (equal (vidiot-gt-live-test--note gone 1) "was-here")))
           ;; The still-present video keeps its note and is renumbered by
           ;; the fetch.
           (let ((kept (cdr (assoc kept-vid by-vid))))
             (should kept)
             (should (string-match-p "\\`[0-9]+\\'" (cdr (assoc 'index kept))))
-            (should (equal (cdr (assoc 'note1 kept)) "still-here"))))))))
+            (should (equal (vidiot-gt-live-test--note kept 0) "still-here"))))))))
 
 (ert-deftest vidiot-gt-live-test/partial-seed-fills-missing ()
   "User pre-seeded only the tail of the playlist; update must fill in the head
@@ -201,15 +205,15 @@ without losing the tail annotations."
           ;; Tail annotations survived.
           (let ((a (cdr (assoc tail-a by-vid)))
                 (b (cdr (assoc tail-b by-vid))))
-            (should (equal (cdr (assoc 'note1 a)) "tail-note-a"))
-            (should (equal (cdr (assoc 'note1 b)) "tail-note-b"))
-            (should (equal (cdr (assoc 'note2 b)) "second")))
+            (should (equal (vidiot-gt-live-test--note a 0) "tail-note-a"))
+            (should (equal (vidiot-gt-live-test--note b 0) "tail-note-b"))
+            (should (equal (vidiot-gt-live-test--note b 1) "second")))
           ;; Newly filled-in rows (the head that wasn't pre-seeded) carry
           ;; empty notes.
           (let ((head (cdr (assoc (nth 0 ids) by-vid))))
             (should head)
-            (should (equal (cdr (assoc 'note1 head)) ""))
-            (should (equal (cdr (assoc 'note2 head)) ""))))))))
+            (should (equal (vidiot-gt-live-test--note head 0) ""))
+            (should (equal (vidiot-gt-live-test--note head 1) ""))))))))
 
 (ert-deftest vidiot-gt-live-test/min-length-directive ()
   "`:min-length=N' keeps only videos whose duration is at least N minutes,
