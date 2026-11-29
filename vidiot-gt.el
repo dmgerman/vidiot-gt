@@ -646,21 +646,24 @@ down the file and delete it."
           (forward-line 1))
         (cons start (point))))))
 
-(defun vidiot-gt--parse-table-row (row-string)
+(defun vidiot-gt--parse-table-row (row-string &optional lead)
   "Parse an org table ROW-STRING into a table row alist.
 Returns nil if row is a separator.  The first cell is the index (a
 summary's source link), the last four are duration, date, link and
 title, and the cells between are the notes, however many there are:
-tables written with another `vidiot-gt-user-columns' still parse."
+tables written with another `vidiot-gt-user-columns' still parse.
+LEAD, default 1, is how many cells come before the notes; with 2 the
+second is the row's keyword (see `vidiot-gt--parse-summary-row')."
   (when (and row-string
              (string-match "^[[:space:]]*|" row-string)
              (not (string-match "^[[:space:]]*|-" row-string)))
     (let* ((cells (split-string row-string "|" t))
            (cells (mapcar #'string-trim cells))
-           (n (length cells)))
-      (when (>= n 5)
+           (n (length cells))
+           (lead (or lead 1)))
+      (when (>= n (+ lead 4))
         (let* ((index (nth 0 cells))
-               (notes (seq-subseq cells 1 (- n 4)))
+               (notes (seq-subseq cells lead (- n 4)))
                (duration (nth (- n 4) cells))
                (published (nth (- n 3) cells))
                (url-cell (nth (- n 2) cells))
@@ -668,6 +671,7 @@ tables written with another `vidiot-gt-user-columns' still parse."
                (video-id (when (string-match "\\[\\[.*?v=\\([^]&]+\\)\\]\\[.*?\\]\\]" url-cell)
                           (match-string 1 url-cell))))
           `((index . ,index)
+            ,@(when (= lead 2) `((keyword . ,(nth 1 cells))))
             (notes . ,notes)
             (duration . ,duration)
             (published . ,published)
@@ -675,9 +679,23 @@ tables written with another `vidiot-gt-user-columns' still parse."
             (video-id . ,video-id)
             (title . ,title)))))))
 
-(defun vidiot-gt--parse-table (start end)
+(defun vidiot-gt--parse-summary-row (row-string)
+  "Parse ROW-STRING, a row of a summary table, into a table row alist.
+A summary row is its source, its keyword, the notes and the four
+fixed cells.  A row one cell shorter than that, for
+`vidiot-gt-user-columns', was written before summaries had a keyword
+column: it is read without one, its keyword empty."
+  (when (and row-string (string-match "^[[:space:]]*|" row-string))
+    (let ((n (length (split-string row-string "|" t))))
+      (if (= n (+ 1 vidiot-gt-user-columns 4))
+          (let ((row (vidiot-gt--parse-table-row row-string 1)))
+            (when row (append row (list (cons 'keyword "")))))
+        (vidiot-gt--parse-table-row row-string 2)))))
+
+(defun vidiot-gt--parse-table (start end &optional parse-row)
   "Parse org table between START and END positions.
-Returns list of table row alists."
+Returns list of table row alists.  PARSE-ROW reads each line, by
+default `vidiot-gt--parse-table-row'."
   (save-excursion
     (goto-char start)
     (let ((rows '()))
@@ -685,7 +703,7 @@ Returns list of table row alists."
         (let* ((line (buffer-substring-no-properties
                       (line-beginning-position)
                       (line-end-position)))
-               (row (vidiot-gt--parse-table-row line)))
+               (row (funcall (or parse-row #'vidiot-gt--parse-table-row) line)))
           (when row
             (push row rows)))
         (forward-line 1))
@@ -712,8 +730,12 @@ Returns list of table row alists."
 (defun vidiot-gt--row-to-string (row)
   "Convert table ROW alist to org table row string.
 Its notes are padded to `vidiot-gt-user-columns' columns."
-  (format "| %-2s | %s%5s | %s | %s | %s |"
+  (format "| %-2s | %s%s%5s | %s | %s | %s |"
           (cdr (assoc 'index row))
+          ;; Summary rows carry a keyword; list rows have no such cell.
+          (if (assoc 'keyword row)
+              (concat (cdr (assoc 'keyword row)) " | ")
+            "")
           (mapconcat (lambda (note) (concat note " | "))
                      (vidiot-gt--pad-notes (cdr (assoc 'notes row)))
                      "")
@@ -818,15 +840,17 @@ fetched ones instead of after all of them."
     ("since"      . date)
     ("match"      . regexp)
     ("name"       . text)
+    ("keyword"    . word)
     ("reverse"    . boolean)
     ("scraped"    . timestamp))
   "Directive parameters accepted after the URL, as (NAME . TYPE).
 Each is written `:NAME=VALUE'; TYPE constrains the accepted VALUE
 and is one of `integer', `date' (YYYYMMDD, YYYY-MM-DD, or -Nd for N
 days before today), `regexp' (a bare token, or any text inside double
-quotes), `text' (written like a regexp, but any text), `boolean' (t
-or nil), or `timestamp' (a UTC time, YYYY-MM-DDTHH:MM:SSZ).  `name'
-names the list in summaries; `reverse' t shows the table oldest first
+quotes), `text' (written like a regexp, but any text), `word' (one
+bare word), `boolean' (t or nil), or `timestamp' (a UTC time,
+YYYY-MM-DDTHH:MM:SSZ).  `name' names the list in summaries, and
+`keyword' is the list's keyword there; `reverse' t shows the table oldest first
 instead of newest first; `scraped' is written by vidiot-gt itself
 after each successful update.")
 
@@ -851,6 +875,7 @@ a `regexp' parameter, which is captured in group 2."
     ((or 'regexp 'text) "\\(?:\"\\([^\"]*\\)\"\\|\\([^\"[:space:]]+\\)\\)")
     ('scope "\\([a-z]+\\)")
     ('boolean "\\(t\\|nil\\)")
+    ('word "\\([^\"[:space:]]+\\)")
     ('timestamp (concat "\\([0-9]\\{4\\}-[0-9]\\{2\\}-[0-9]\\{2\\}"
                         "T[0-9]\\{2\\}:[0-9]\\{2\\}:[0-9]\\{2\\}Z\\)"))))
 
@@ -894,7 +919,7 @@ Return nil when RAW is not a valid value for TYPE."
   (pcase type
     ('integer (string-to-number raw))
     ('date (vidiot-gt--normalize-date raw))
-    ('text raw)
+    ((or 'text 'word) raw)
     ;; The value stays a string: nil here would mean "invalid".
     ('boolean raw)
     ('scope (car (member (intern raw) '(buffer subtree))))
@@ -1176,6 +1201,17 @@ BOUNDS is the table's (START . END), or nil when it has none yet."
     (cons bounds
           (when bounds
             (vidiot-gt--parse-table (car bounds) (cdr bounds))))))
+
+(defun vidiot-gt--summary-table-at-directive ()
+  "Return (BOUNDS . ROWS) for the table of the summary on this line.
+Like `vidiot-gt--table-at-directive', its rows read as summary rows."
+  (let ((bounds (save-excursion
+                  (forward-line 1)
+                  (vidiot-gt--find-table-after-point))))
+    (cons bounds
+          (when bounds
+            (vidiot-gt--parse-table (car bounds) (cdr bounds)
+                                    #'vidiot-gt--parse-summary-row)))))
 
 (defun vidiot-gt--fetch-options (plan playlist-id known-ids)
   "Return, as a plist, the predicates for fetching PLAYLIST-ID for PLAN.
@@ -1872,6 +1908,7 @@ table BOUNDS and its ROWS.  Malformed directives are skipped."
                       (when (car parsed)
                         (let ((table (vidiot-gt--table-at-directive)))
                           (list :label (vidiot-gt--source-label (cadr parsed))
+                                :keyword (or (cdr (assq 'keyword (cadr parsed))) "")
                                 :start pos
                                 :bounds (car table)
                                 :rows (cdr table)))))))
@@ -1897,6 +1934,13 @@ table BOUNDS and its ROWS.  Malformed directives are skipped."
                 (cons 'index cell)
               (cons (car c) (cdr c))))
           row))
+
+(defun vidiot-gt--summary-row-of (row source)
+  "Return list ROW as a row of a summary: linked to SOURCE, with its keyword."
+  (append (vidiot-gt--with-source-cell
+           row (vidiot-gt--source-link (cdr (assoc 'video-id row))
+                                       (plist-get source :label)))
+          (list (cons 'keyword (plist-get source :keyword)))))
 
 (defun vidiot-gt--source-row (id sources)
   "Return (SOURCE . ROW), the first row of SOURCES with video ID, or nil."
@@ -1926,7 +1970,7 @@ Return the summary's annotated rows paired with their status (see
     (let* ((params (vidiot-gt--summary-plan))
            (scope (vidiot-gt--summary-scope params))
            (sources (vidiot-gt--summary-sources scope))
-           (own (cdr (vidiot-gt--table-at-directive)))
+           (own (cdr (vidiot-gt--summary-table-at-directive)))
            (_ (vidiot-gt--check-summary-note-columns own sources))
            (noted (seq-filter #'vidiot-gt--row-annotated-p own))
            (statuses (mapcar (lambda (row) (cons row (vidiot-gt--note-status row sources)))
@@ -1990,9 +2034,7 @@ in a list (`conflict', `orphan') are kept, marked."
                               (if (member id (car acc))
                                   acc
                                 (cons (cons id (car acc))
-                                      (cons (vidiot-gt--with-source-cell
-                                             row (vidiot-gt--source-link
-                                                  id (plist-get source :label)))
+                                      (cons (vidiot-gt--summary-row-of row source)
                                             (cdr acc))))))
                           (plist-get source :rows) acc))
                        sources (cons nil nil))))
@@ -2036,7 +2078,7 @@ The whole rebuild, notes copied to lists included, is one undo step."
                                    statuses)))
           (goto-char start)
           (vidiot-gt--replace-table
-           (car (vidiot-gt--table-at-directive))
+           (car (vidiot-gt--summary-table-at-directive))
            (if rows
                (vidiot-gt--aligned-table
                 (if (equal (cdr (assq 'reverse params)) "t") (reverse rows) rows))

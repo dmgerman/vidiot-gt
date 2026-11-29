@@ -2096,7 +2096,7 @@ ROWS are (INDEX NOTE ID TITLE DATE)."
     (mapcar (lambda (r) (list (cdr (assoc 'video-id r))
                               (cdr (assoc 'index r))
                               (vidiot-gt-test--note r 0)))
-            (cdr (vidiot-gt--table-at-directive)))))
+            (cdr (vidiot-gt--summary-table-at-directive)))))
 
 (defun vidiot-gt-test--source-note (id)
   "Return the first note of the first list row for video ID."
@@ -2763,13 +2763,110 @@ however many there are."
     (vidiot-gt-test--with-summary-clock
       (with-temp-buffer
         (org-mode)
+        ;; Source, keyword, two notes: one note too many for the option.
         (let ((before (concat "* S\n#+VIDIOT-GT_SUMMARY:\n"
-                              (vidiot-gt-test--summary-line "[[vidiot-gt:a1][A]]" "x" "a1" "a one"
-                                                           "2026-11-20")
-                              "\n")))
+                              "| [[vidiot-gt:a1][A]] | news | x | y | 10:00 | 2026-11-20 | "
+                              "[[https://www.youtube.com/watch?v=a1][a1]] | a one |\n")))
           (insert before)
           (should-error (vidiot-gt-test--update-summary) :type 'user-error)
           (should (equal (buffer-string) before)))))))
+
+;;; Keyword column in summaries
+
+(defun vidiot-gt-test--summary-cells (&optional n)
+  "Return the trimmed cells of each row of the Nth summary (default 0)."
+  (save-excursion
+    (goto-char (point-min))
+    (re-search-forward "^#\\+VIDIOT-GT_SUMMARY:" nil nil (1+ (or n 0)))
+    (let ((bounds (car (vidiot-gt--table-at-directive))))
+      (when bounds
+        (mapcar (lambda (line)
+                  (mapcar #'string-trim (split-string line "|" t)))
+                (split-string (buffer-substring-no-properties (car bounds) (cdr bounds))
+                              "\n" t))))))
+
+(ert-deftest vidiot-gt-test/keyword-param-is-one-word ()
+  "A list takes `:keyword=WORD'; more than one word is refused."
+  (should (equal (vidiot-gt--parse-directive-args "https://www.youtube.com/@a :keyword=news")
+                 '("https://www.youtube.com/@a" ((keyword . "news")))))
+  (cl-letf (((symbol-function 'vidiot-gt--fetch-all-videos)
+             (lambda (_id &rest _) (error "should not have been called"))))
+    (vidiot-gt-test--directive-should-error
+     "https://www.youtube.com/playlist?list=PL_TEST :keyword=\"two words\"")))
+
+(ert-deftest vidiot-gt-test/summary-keyword-column-follows-the-source ()
+  "Summary rows carry their list's keyword right after the source; a list
+without one leaves the cell empty."
+  (vidiot-gt-test--with-summary-clock
+    (with-temp-buffer
+      (org-mode)
+      (insert (vidiot-gt-test--list-block
+               "* A" "https://www.youtube.com/@a :keyword=news"
+               '(("0" "" "a1" "a one" "2026-11-20")))
+              (vidiot-gt-test--list-block
+               "* B" "https://www.youtube.com/@b"
+               '(("0" "" "b1" "b one" "2026-11-21")))
+              "* S\n#+VIDIOT-GT_SUMMARY:\n")
+      (vidiot-gt-test--update-summary)
+      (should (equal (vidiot-gt-test--summary-cells)
+                     '(("[[vidiot-gt:b1][B]]" "" "" "" "10:00" "2026-11-21"
+                        "[[https://www.youtube.com/watch?v=b1][b1]]" "b one")
+                       ("[[vidiot-gt:a1][A]]" "news" "" "" "10:00" "2026-11-20"
+                        "[[https://www.youtube.com/watch?v=a1][a1]]" "a one"))))
+      ;; List tables keep their own layout: no keyword column.
+      (goto-char (point-min))
+      (should (equal (vidiot-gt-test--first-row-cells)
+                     '("0" "" "" "10:00" "2026-11-20"
+                       "[[https://www.youtube.com/watch?v=a1][a1]]" "a one"))))))
+
+(ert-deftest vidiot-gt-test/summary-reads-its-old-layout ()
+  "A summary table written before the keyword column still gives up its notes."
+  (vidiot-gt-test--with-summary-clock
+    (with-temp-buffer
+      (org-mode)
+      (insert (vidiot-gt-test--list-block
+               "* A" "https://www.youtube.com/@a :keyword=news"
+               '(("0" "" "a1" "a one" "2026-11-20")))
+              "* S\n#+VIDIOT-GT_SUMMARY:\n"
+              ;; Old layout: source, two notes, then the four fixed cells.
+              (vidiot-gt-test--summary-line "[[vidiot-gt:a1][A]]" "watch" "a1" "a one" "2026-11-20")
+              "\n")
+      (vidiot-gt-test--update-summary)
+      (should (equal (vidiot-gt-test--source-note "a1") "watch"))
+      (should (equal (car (vidiot-gt-test--summary-cells))
+                     '("[[vidiot-gt:a1][A]]" "news" "watch" "" "10:00" "2026-11-20"
+                       "[[https://www.youtube.com/watch?v=a1][a1]]" "a one"))))))
+
+(ert-deftest vidiot-gt-test/summary-keyword-with-more-note-columns ()
+  "The layout is told apart with any number of note columns."
+  (let ((vidiot-gt-user-columns 3))
+    (should (equal (vidiot-gt-test--note
+                    (vidiot-gt--parse-summary-row
+                     "| [[vidiot-gt:a][A]] | news | x | y | z | 1:00 | 2026-11-20 | [[https://www.youtube.com/watch?v=a][a]] | T |")
+                    2)
+                   "z"))
+    (should (equal (cdr (assoc 'keyword
+                               (vidiot-gt--parse-summary-row
+                                "| [[vidiot-gt:a][A]] | news | x | y | z | 1:00 | 2026-11-20 | [[https://www.youtube.com/watch?v=a][a]] | T |")))
+                   "news"))
+    ;; One cell fewer: the old layout, without a keyword.
+    (let ((old (vidiot-gt--parse-summary-row
+                "| [[vidiot-gt:a][A]] | x | y | z | 1:00 | 2026-11-20 | [[https://www.youtube.com/watch?v=a][a]] | T |")))
+      (should (equal (cdr (assoc 'keyword old)) ""))
+      (should (equal (cdr (assoc 'notes old)) '("x" "y" "z"))))))
+
+(ert-deftest vidiot-gt-test/summary-marked-row-keeps-its-keyword ()
+  "A row kept with a warning keeps the keyword it had."
+  (vidiot-gt-test--with-summary-clock
+    (with-temp-buffer
+      (org-mode)
+      (insert "* S\n#+VIDIOT-GT_SUMMARY:\n"
+              "| [[vidiot-gt:z9][Gone]] | old | keep |  | 10:00 | 2026-11-01 | "
+              "[[https://www.youtube.com/watch?v=z9][z9]] | zed |\n")
+      (vidiot-gt-test--update-summary)
+      (should (equal (car (vidiot-gt-test--summary-cells))
+                     '("⚠ [[vidiot-gt:z9][Gone]]" "old" "keep" "" "10:00" "2026-11-01"
+                       "[[https://www.youtube.com/watch?v=z9][z9]]" "zed"))))))
 
 ;;; Fixture: a real org file's playlist section
 

@@ -168,6 +168,8 @@ space).  Five parameters are recognized:
   unknown publication date are excluded.
 - =:name=TEXT= — the list's name in summaries (see /Summaries/);
   quote it if it has spaces.
+- =:keyword=WORD= — the list's keyword, shown in its rows of
+  summaries; one word.
 - =:scraped=TIME= — written by vidiot-gt, not by you: when the list
   was last scraped.  See /Refreshing since the last scrape/ below.
 - =:reverse=t= — show the oldest video first; without it, or with
@@ -435,6 +437,13 @@ table, without fetching anything:
 - The list's name is its =:name= parameter
   (=#+VIDIOT-GT_LIST: URL :name="Nate"=), or else the heading it is
   under.
+- The second column is the list's keyword, its =:keyword= parameter
+  (=#+VIDIOT-GT_LIST: URL :keyword=news=), one word; empty for a list
+  without one.  The note columns follow it.  Summary tables written
+  before this column existed are read as they are, notes included,
+  and get it on their next rebuild (unless =vidiot-gt-user-columns=
+  is lowered by exactly one before that rebuild: then an old row and
+  a new one have the same number of cells).
 - A video in several lists appears once, from the first of them in
   the buffer.
 - A summary never reads another summary.

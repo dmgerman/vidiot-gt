@@ -111,6 +111,7 @@ a line there plus a branch in `vidiot-gt--param-value-regexp` and
 | `:min-length=N` | integer | Keep videos of at least N minutes |
 | `:since=DATE` | date | Keep videos published on/after DATE (`YYYYMMDD` or `YYYY-MM-DD`) |
 | `:match=REGEXP` | regexp | Keep videos whose title matches, case-insensitively; quote if it has spaces |
+| `:keyword=WORD` | word | The list's keyword, shown in summaries (one word) |
 | `:reverse=t` | boolean | Show the table oldest first (default: newest first) |
 | `:scraped=TIME` | timestamp | Written by vidiot-gt after each successful update (UTC, `YYYY-MM-DDTHH:MM:SSZ`); the next update refreshes since then |
 
@@ -295,6 +296,23 @@ columns tables have.  Rows carry `(notes . LIST)`.
   `update-all` loop reports a refused list and goes on.
 - Annotated = any note non-empty; a summary note is `copy` when the
   list row has no note at all.
+
+### Summary Layout
+
+Summary rows are: source link, keyword, notes, duration, date, link,
+title.  The keyword is the list's `:keyword` (type `word`, one bare
+word), carried by `vidiot-gt--summary-sources` and added by
+`vidiot-gt--summary-row-of`; `vidiot-gt--row-to-string` writes a
+keyword cell only for rows that have a `keyword` key (summary rows).
+List tables have no keyword column.
+
+Summary tables are read with `vidiot-gt--summary-table-at-directive`
+/ `vidiot-gt--parse-summary-row`: a row of exactly 1 + notes + 4
+cells is the layout from before the keyword column (keyword ""),
+anything else is read with two leading cells
+(`vidiot-gt--parse-table-row` takes LEAD).  Known ambiguity: an old
+row read after lowering `vidiot-gt-user-columns` by exactly one looks
+like a new row.
 
 ### Update Flow Notes
 
