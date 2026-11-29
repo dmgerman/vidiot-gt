@@ -4045,6 +4045,49 @@ recorded in `searched'."
     (should (string-match-p "not found" (nth 2 messages)))
     (should-not (seq-some (lambda (m) (string-match-p "SECRET" m)) messages))))
 
+;;; A refresh renumbers the rows it fetches again
+
+(ert-deftest vidiot-gt-test/refresh-renumbers-rows-it-fetches-again ()
+  "When the playlist shrank, rows fetched again take today's index, so they
+do not sort above newer videos; their status is kept."
+  (vidiot-gt-test--with-scrape
+      '((("v3" "2026-11-27T10:00:00Z" "three") ("v2" "2026-11-25T10:00:00Z" "two"))
+        (("v1" "2026-11-01T10:00:00Z" "one")))
+      3
+    (with-temp-buffer
+      (org-mode)
+      ;; Written when the playlist was larger: v2 was 9, v1 was 8.
+      (insert "#+VIDIOT-GT_LIST: https://www.youtube.com/@x/videos :channel-id=UCx"
+              " :scraped=2026-11-20T00:00:00Z\n"
+              "| # | status | date | notes | type | duration | published | video | title |\n"
+              "|---+--------+------+-------+------+----------+-----------+-------+-------|\n"
+              "| 9 | w |  |  | video | 10:00 | 2026-11-25 | [[https://www.youtube.com/watch?v=v2][v2]] | two |\n"
+              "| 8 |  |  | kept | video | 10:00 | 2026-11-01 | [[https://www.youtube.com/watch?v=v1][v1]] | one |\n")
+      (goto-char (point-min))
+      (vidiot-gt-update-at-point)
+      (should (equal (mapcar (lambda (r) (list (cdr (assoc 'video-id r)) (cdr (assoc 'index r))
+                                               (cdr (assoc 'status r))))
+                             (vidiot-gt-test--parsed-rows))
+                     '(("v3" "2" "") ("v2" "1" "w") ("v1" "0" "")))))))
+
+(ert-deftest vidiot-gt-test/refresh-keeps-the-index-of-rows-not-fetched ()
+  "A row the refresh does not reach keeps the index it had."
+  (vidiot-gt-test--with-scrape
+      '((("v3" "2026-11-27T10:00:00Z" "three") ("v2" "2026-11-10T10:00:00Z" "two")))
+      3
+    (with-temp-buffer
+      (org-mode)
+      (insert "#+VIDIOT-GT_LIST: https://www.youtube.com/@x/videos :channel-id=UCx"
+              " :scraped=2026-11-20T00:00:00Z\n"
+              "| # | status | date | notes | type | duration | published | video | title |\n"
+              "|---+--------+------+-------+------+----------+-----------+-------+-------|\n"
+              "| 0 | w |  |  | video | 10:00 | 2026-10-01 | [[https://www.youtube.com/watch?v=v0][v0]] | zero |\n")
+      (goto-char (point-min))
+      (vidiot-gt-update-at-point)
+      (should (equal (cdr (assoc 'index (seq-find (lambda (r) (equal (cdr (assoc 'video-id r)) "v0"))
+                                                  (vidiot-gt-test--parsed-rows))))
+                     "0")))))
+
 ;;; Fixture: a real org file's playlist section
 
 (defconst vidiot-gt-test--fixture

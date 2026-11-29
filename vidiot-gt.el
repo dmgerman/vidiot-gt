@@ -1810,6 +1810,20 @@ the filters select, FRESH the rows added for new videos."
                                            (and (not (funcall not-new-p (cdr pair)))
                                                 (funcall keep-p (cdr pair))))
                                          indexed)))
+         ;; Today's index of every fetched video.  A playlist that
+         ;; shrank (videos removed) gives lower indices than an earlier
+         ;; update did, so rows fetched again take today's, or they
+         ;; would sort above newer videos.
+         (fetched-index (mapcar (lambda (pair)
+                                  (cons (cdr (assoc 'id (cdr pair)))
+                                        (number-to-string (car pair))))
+                                indexed))
+         (renumbered (mapcar (lambda (row)
+                               (let ((now (cdr (assoc (cdr (assoc 'video-id row)) fetched-index))))
+                                 (if now
+                                     (vidiot-gt--with-source-cell row now)
+                                   row)))
+                             old-rows))
          (kept-rows (when (plist-get plan :incremental)
                       (seq-filter (lambda (row)
                                     (vidiot-gt--row-keep-p
@@ -1818,7 +1832,7 @@ the filters select, FRESH the rows added for new videos."
                                      (plist-get plan :since)
                                      (plist-get plan :match)
                                      (plist-get plan :type)))
-                                  old-rows)))
+                                  renumbered)))
          (candidates (seq-filter
                       (lambda (row)
                         (>= (vidiot-gt--row-index-value row) offset))
