@@ -111,9 +111,10 @@ a line there plus a branch in `vidiot-gt--param-value-regexp` and
 | `:min-length=N` | integer | Keep videos of at least N minutes |
 | `:since=DATE` | date | Keep videos published on/after DATE (`YYYYMMDD` or `YYYY-MM-DD`) |
 | `:match=REGEXP` | regexp | Keep videos whose title matches, case-insensitively; quote if it has spaces |
+| `:channel-id=UC...` | channel | The channel of a channel URL; written after the first lookup; used instead of the handle, never checked against it |
 | `:keyword=WORD` | word | The list's keyword, shown in summaries (one word) |
 | `:reverse=t` | boolean | Show the table oldest first (default: newest first) |
-| `:scraped=TIME` | timestamp | Written by vidiot-gt after each successful update (UTC, `YYYY-MM-DDTHH:MM:SSZ`); the next update refreshes since then |
+| `:scraped=TIME` | timestamp | Written by vidiot-gt after each successful update (local time with offset, `2026-11-28T10:53:44+09:00`; `...Z` also reads); the next update refreshes since then |
 
 Semantics worth remembering:
 
@@ -251,7 +252,8 @@ buffer mid-update; `vidiot-gt--async-p` is stubbed to t.
 `vidiot-gt--summary-param-specs` (newest, min-length, since, match,
 scope), parsed by `vidiot-gt--parse-summary-args` with the shared
 `vidiot-gt--strip-params`; it has no URL.  `:since` takes `-Nd` in
-lists and summaries (`vidiot-gt--normalize-date`, UTC today); lists
+lists and summaries (`vidiot-gt--normalize-date`: the date part of
+`vidiot-gt--now`, i.e. the local date, minus N days); lists
 also take `:name` (type `text`), their name in summaries.
 
 - `vidiot-gt--summary-scope`: the buffer, or with `:scope=subtree` the
@@ -296,6 +298,28 @@ columns tables have.  Rows carry `(notes . LIST)`.
   `update-all` loop reports a refused list and goes on.
 - Annotated = any note non-empty; a summary note is `copy` when the
   list row has no note at all.
+
+### Channel IDs
+
+`:channel-id` (type `channel`, `UC...`; user's decisions 2026-11-29):
+when present it is always used and the handle is not looked up or
+checked (`vidiot-gt--known-playlist-id`: uploads `UU` + the ID's
+rest, then the URL's tab).  Without it the handle is looked up and the
+ID (`vidiot-gt--channel-of-uploads`) is carried as
+`:learned-channel-id` in the plan (sync) or the options (async) to
+`vidiot-gt--write-update`, which writes it before `:scraped`.  Refused
+on playlist URLs.
+
+### Times
+
+`vidiot-gt--now` is local time with its UTC offset
+(`%Y-%m-%dT%H:%M:%S%:z`, user's choice 2026-11-29); the `timestamp`
+type reads `Z` or `+HH:MM`/`-HH:MM`.  Lists record `:scraped`;
+summaries record `:last-updated` after each rebuild (in the same undo
+step), lists never take it.  Both are rewritten with
+`vidiot-gt--directive-with-param`; build the new body before the
+final `looking-at`/`replace-match`, since the string functions change
+the match data.
 
 ### Summary Layout
 

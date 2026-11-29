@@ -240,6 +240,22 @@ no tab, or another   every upload (videos, streams, shorts)
    YouTube keeps a playlist for each of these tabs, so selecting a tab
 costs nothing extra.
 
+   *Channel ID*
+
+   The API knows channels by ID, not by handle, so the first update of a
+channel URL looks the handle up (one request) and writes the channel's
+ID on the line:
+
+     #+VIDIOT-GT_LIST: https://www.youtube.com/@sachactube/videos :channel-id=UClT2UAbC6j7TqOWurVhkuHQ :scraped=...
+
+   From then on the ID is used and the handle is not looked up again,
+which halves the cost of a refresh.  The ID comes first: when a line has
+‘:channel-id’, the handle in the URL is neither looked up nor checked
+against it.  So if you change the URL to another channel, delete
+‘:channel-id’ too, or the old channel is still fetched.  You may also
+write ‘:channel-id’ yourself.  It is refused on a ‘playlist?list=’ URL,
+which names its playlist directly.
+
    *Optional parameters*
 
    Append ‘:name=value’ parameters directly to the URL (or after a
@@ -253,13 +269,15 @@ space).  Five parameters are recognized:
    • ‘:min-length=N’ — keep only videos whose duration is at least ‘N’
      minutes.  Videos with unknown duration are excluded.
    • ‘:since=DATE’ — keep only videos published on ‘DATE’ or later.
-     ‘DATE’ may also be ‘-Nd’: ‘N’ days before today.  ‘DATE’ is written
-     ‘YYYYMMDD’ or ‘YYYY-MM-DD’.  Videos with an unknown publication
-     date are excluded.
+     ‘DATE’ may also be ‘-Nd’: ‘N’ days before today (your local date).
+     ‘DATE’ is written ‘YYYYMMDD’ or ‘YYYY-MM-DD’.  Videos with an
+     unknown publication date are excluded.
    • ‘:name=TEXT’ — the list's name in summaries (see _Summaries_);
      quote it if it has spaces.
    • ‘:keyword=WORD’ — the list's keyword, shown in its rows of
      summaries; one word.
+   • ‘:channel-id=UC...’ — the channel of a channel URL; written by
+     vidiot-gt after its first lookup (see _Channel ID_ above).
    • ‘:scraped=TIME’ — written by vidiot-gt, not by you: when the list
      was last scraped.  See _Refreshing since the last scrape_ below.
    • ‘:reverse=t’ — show the oldest video first; without it, or with
@@ -456,9 +474,10 @@ File: vidiot-gt.info,  Node: 4 Update Behavior,  Next: 5 Summaries,  Prev: 3 Add
 *Refreshing since the last scrape*
 
    After every successful update vidiot-gt records the time on the
-directive line, as a ‘:scraped’ parameter in UTC:
+directive line, as a ‘:scraped’ parameter, in local time with its offset
+from UTC (so it stays exact if your time zone changes):
 
-     #+VIDIOT-GT_LIST: https://www.youtube.com/@CBCNews/videos :newest=10 :scraped=2026-11-28T01:53:44Z
+     #+VIDIOT-GT_LIST: https://www.youtube.com/@CBCNews/videos :newest=10 :scraped=2026-11-28T10:53:44+09:00
 
    The next update fetches only what is newer than that time:
 
@@ -554,11 +573,13 @@ row, marked with ‘⚠’ and named in a message.  The mark goes on the first
 update after the two notes agree.
 
    _Updating_.  ‘C-c C-c’ or ‘M-x vidiot-gt-update-at-point’ on a
-summary rebuilds it from the tables as they are.  With ‘C-u’ it first
-copies its notes to its lists, then refreshes those lists, then
-rebuilds.  ‘M-x vidiot-gt-update-all’ does the same for every summary of
-the buffer: notes first, lists next, summaries last.  Each rebuild,
-notes copied included, is one undo step.
+summary rebuilds it from the tables as they are, and records when on its
+line, as ‘:last-updated’ in local time with its offset
+(‘:last-updated=2026-11-29T18:00:00+09:00’).  With ‘C-u’ it first copies
+its notes to its lists, then refreshes those lists, then rebuilds.  ‘M-x
+vidiot-gt-update-all’ does the same for every summary of the buffer:
+notes first, lists next, summaries last.  Each rebuild, notes copied
+included, is one undo step.
 
 
 File: vidiot-gt.info,  Node: Table Format,  Next: Subtitle Files,  Prev: Usage,  Up: Top
@@ -846,29 +867,29 @@ Node: 2 Install the Package7093
 Node: 3 Configure API Key7379
 Node: Usage7996
 Node: 1 Add Playlist References8334
-Node: 2 Generate/Update Tables15864
-Node: 3 Add Manual Notes18907
-Node: 4 Update Behavior19494
-Node: 5 Summaries22730
-Node: Table Format25356
-Node: Subtitle Files26244
-Node: Configuration28097
-Node: API Key28409
-Node: Max Results Per Request28564
-Node: Directive Prefix28783
-Node: Note Columns29186
-Node: Summary Directive30005
-Node: Background Updates30234
-Node: Scrape Margin30539
-Node: Authinfo Lookup Coordinates30922
-Node: Requirements31340
-Node: API Quota31555
-Node: Troubleshooting32107
-Node: ``YouTube API key not set''32331
-Node: ``YouTube API error ...''32572
-Node: Table not updating32973
-Node: Info manual33287
-Node: License33993
+Node: 2 Generate/Update Tables16788
+Node: 3 Add Manual Notes19831
+Node: 4 Update Behavior20418
+Node: 5 Summaries23738
+Node: Table Format26496
+Node: Subtitle Files27384
+Node: Configuration29237
+Node: API Key29549
+Node: Max Results Per Request29704
+Node: Directive Prefix29923
+Node: Note Columns30326
+Node: Summary Directive31145
+Node: Background Updates31374
+Node: Scrape Margin31679
+Node: Authinfo Lookup Coordinates32062
+Node: Requirements32480
+Node: API Quota32695
+Node: Troubleshooting33247
+Node: ``YouTube API key not set''33471
+Node: ``YouTube API error ...''33712
+Node: Table not updating34113
+Node: Info manual34427
+Node: License35133
 
 End Tag Table
 

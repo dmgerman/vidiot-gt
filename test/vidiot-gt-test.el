@@ -1583,8 +1583,9 @@ current time is 2026-11-28T02:00:00Z."
       (insert "#+VIDIOT-GT_LIST: https://www.youtube.com/@x/videos\n")
       (goto-char (point-min))
       (vidiot-gt-update-at-point)
+      ;; The first lookup also writes the channel down.
       (should (equal (vidiot-gt-test--first-line)
-                     "#+VIDIOT-GT_LIST: https://www.youtube.com/@x/videos :scraped=2026-11-28T02:00:00Z"))
+                     "#+VIDIOT-GT_LIST: https://www.youtube.com/@x/videos :channel-id=UCx :scraped=2026-11-28T02:00:00Z"))
       (should (equal (vidiot-gt-test--sorted-ids) '("v1" "v2"))))))
 
 (ert-deftest vidiot-gt-test/failed-fetch-keeps-timestamp-and-table ()
@@ -1633,7 +1634,7 @@ durations of the new videos only."
                      '("v4" "v5")))
       (should (equal (vidiot-gt-test--sorted-ids) '("v1" "v2" "v3" "v4" "v5" "vX")))
       (should (equal (vidiot-gt-test--first-line)
-                     "#+VIDIOT-GT_LIST: https://www.youtube.com/@x/videos :scraped=2026-11-28T02:00:00Z")))))
+                     "#+VIDIOT-GT_LIST: https://www.youtube.com/@x/videos :channel-id=UCx :scraped=2026-11-28T02:00:00Z")))))
 
 (ert-deftest vidiot-gt-test/incremental-new-rows-get-their-index ()
   "New rows are numbered after the existing ones, by playlist position."
@@ -1662,7 +1663,7 @@ Rows the playlist no longer has are dropped unless annotated."
       (should (equal (vidiot-gt-test--scrape-log 'pages) 3))
       (should (equal (vidiot-gt-test--sorted-ids) '("v1" "v2" "v3" "v4" "v5")))
       (should (equal (vidiot-gt-test--first-line)
-                     "#+VIDIOT-GT_LIST: https://www.youtube.com/@x/videos :scraped=2026-11-28T02:00:00Z")))))
+                     "#+VIDIOT-GT_LIST: https://www.youtube.com/@x/videos :channel-id=UCx :scraped=2026-11-28T02:00:00Z")))))
 
 (ert-deftest vidiot-gt-test/incremental-ordinary-playlist-fetches-every-page ()
   "A manually ordered playlist has no safe early stop, but known videos
@@ -2868,6 +2869,198 @@ without one leaves the cell empty."
                      '("⚠ [[vidiot-gt:z9][Gone]]" "old" "keep" "" "10:00" "2026-11-01"
                        "[[https://www.youtube.com/watch?v=z9][z9]]" "zed"))))))
 
+;;; Times in local time; :last-updated on summaries
+
+(ert-deftest vidiot-gt-test/now-is-local-time-with-offset ()
+  "The time vidiot-gt writes is local, with its UTC offset, and exact."
+  (let ((now (vidiot-gt--now)))
+    (should (string-match-p
+             "\\`[0-9]\\{4\\}-[0-9][0-9]-[0-9][0-9]T[0-9][0-9]:[0-9][0-9]:[0-9][0-9][+-][0-9][0-9]:[0-9][0-9]\\'"
+             now))
+    (should (< (abs (float-time (time-subtract (encode-time (iso8601-parse now))
+                                               (current-time))))
+               5))))
+
+(ert-deftest vidiot-gt-test/timestamps-take-an-offset ()
+  "A scrape time may be in UTC (Z) or carry an offset; nothing else."
+  (dolist (good '("2026-11-28T10:53:44+09:00" "2026-11-28T01:53:44Z" "2026-11-27T20:53:44-05:00"))
+    (should (equal (cadr (vidiot-gt--parse-directive-args
+                          (concat "https://www.youtube.com/@x :scraped=" good)))
+                   `((scraped . ,good)))))
+  (cl-letf (((symbol-function 'vidiot-gt--fetch-all-videos)
+             (lambda (_id &rest _) (error "should not have been called"))))
+    (dolist (bad '("2026-11-28T10:53:44+25:00" "2026-11-28T10:53:44+0900"
+                   "2026-11-28T10:53:44+09:60" "2026-11-28T10:53:44 JST"))
+      (vidiot-gt-test--directive-should-error
+       (concat "https://www.youtube.com/playlist?list=PL_TEST :scraped=" bad)))))
+
+(ert-deftest vidiot-gt-test/refresh-reads-an-offset-scrape-time ()
+  "A scrape time with an offset is the same instant as its UTC form."
+  (vidiot-gt-test--with-scrape vidiot-gt-test--three-pages 5
+    (with-temp-buffer
+      ;; 09:00 at +09:00 is 00:00 UTC, as in the UTC version of this test.
+      (vidiot-gt-test--seed-old-table
+       "https://www.youtube.com/@x/videos :scraped=2026-11-20T09:00:00+09:00")
+      (vidiot-gt-update-at-point)
+      (should (equal (vidiot-gt-test--scrape-log 'pages) 2))
+      (should (equal (vidiot-gt-test--sorted-ids) '("v1" "v2" "v3" "v4" "v5" "vX"))))))
+
+(ert-deftest vidiot-gt-test/days-before-today-count-from-the-local-date ()
+  "`-Nd' counts from the date of now as written, in its own time zone."
+  (dolist (case '(("2026-11-28T01:00:00+09:00" "-1d" "2026-11-27")
+                  ("2026-11-27T20:00:00-05:00" "-0d" "2026-11-27")
+                  ("2026-11-28T02:00:00Z" "-7d" "2026-11-21")
+                  ("2026-03-01T08:00:00+09:00" "-1d" "2026-02-28")))
+    (cl-letf (((symbol-function 'vidiot-gt--now) (lambda () (car case))))
+      (should (equal (vidiot-gt--normalize-date (nth 1 case)) (nth 2 case))))))
+
+(ert-deftest vidiot-gt-test/summary-records-last-updated ()
+  "A rebuilt summary records when, and keeps its other parameters."
+  (vidiot-gt-test--with-summary-clock
+    (with-temp-buffer
+      (vidiot-gt-test--two-lists)
+      (insert "* S\n#+VIDIOT-GT_SUMMARY: :newest=2\n")
+      (vidiot-gt-test--update-summary)
+      (goto-char (point-min))
+      (re-search-forward "^#\\+VIDIOT-GT_SUMMARY:.*$")
+      (should (equal (match-string 0)
+                     "#+VIDIOT-GT_SUMMARY: :newest=2 :last-updated=2026-11-28T02:00:00Z"))
+      (should (equal (mapcar #'car (vidiot-gt-test--summary-rows)) '("b2" "a2")))))
+  (cl-letf (((symbol-function 'vidiot-gt--now) (lambda () "2026-11-29T18:00:00+09:00"))
+            ((symbol-function 'vidiot-gt--async-p) (lambda () nil)))
+    (with-temp-buffer
+      (vidiot-gt-test--two-lists)
+      (insert "* S\n#+VIDIOT-GT_SUMMARY: :last-updated=2026-11-28T02:00:00Z\n")
+      (vidiot-gt-test--update-summary)
+      (goto-char (point-min))
+      (re-search-forward "^#\\+VIDIOT-GT_SUMMARY:.*$")
+      (should (equal (match-string 0)
+                     "#+VIDIOT-GT_SUMMARY: :last-updated=2026-11-29T18:00:00+09:00")))))
+
+(ert-deftest vidiot-gt-test/last-updated-is-for-summaries-only ()
+  "Lists record `:scraped'; `:last-updated' on a list is refused."
+  (should (equal (car (vidiot-gt--parse-directive-args
+                       "https://www.youtube.com/@x :last-updated=2026-11-28T02:00:00Z"))
+                 nil))
+  (should (equal (vidiot-gt--parse-summary-args ":last-updated=2026-11-28T10:00:00+09:00")
+                 '(t ((last-updated . "2026-11-28T10:00:00+09:00"))))))
+
+(ert-deftest vidiot-gt-test/refused-summary-keeps-its-time ()
+  "A summary that is not rebuilt does not record a new time."
+  (let ((vidiot-gt-user-columns 1))
+    (vidiot-gt-test--with-summary-clock
+      (with-temp-buffer
+        (org-mode)
+        (let ((before (concat "* S\n#+VIDIOT-GT_SUMMARY: :last-updated=2026-11-01T00:00:00Z\n"
+                              "| [[vidiot-gt:a1][A]] | news | x | y | 10:00 | 2026-11-20 | "
+                              "[[https://www.youtube.com/watch?v=a1][a1]] | a one |\n")))
+          (insert before)
+          (should-error (vidiot-gt-test--update-summary) :type 'user-error)
+          (should (equal (buffer-string) before)))))))
+
+;;; Remembered channel IDs: `:channel-id'
+
+(ert-deftest vidiot-gt-test/channel-id-param-parses ()
+  "`:channel-id' takes a channel ID; anything else is refused."
+  (should (equal (vidiot-gt--parse-directive-args
+                  "https://www.youtube.com/@x :channel-id=UClT2UAbC6j7TqOWurVhkuHQ")
+                 '("https://www.youtube.com/@x" ((channel-id . "UClT2UAbC6j7TqOWurVhkuHQ")))))
+  (cl-letf (((symbol-function 'vidiot-gt--fetch-all-videos)
+             (lambda (_id &rest _) (error "should not have been called")))
+            ((symbol-function 'vidiot-gt--fetch-uploads-playlist-id)
+             (lambda (_h) (error "should not have been called"))))
+    (vidiot-gt-test--directive-should-error "https://www.youtube.com/@x :channel-id=PLabc")
+    ;; A playlist URL names its playlist; a channel ID means nothing there.
+    (vidiot-gt-test--directive-should-error
+     "https://www.youtube.com/playlist?list=PL_TEST :channel-id=UCabc")))
+
+(ert-deftest vidiot-gt-test/channel-id-is-used-without-a-lookup ()
+  "With `:channel-id' no lookup is made; the tab's playlist comes from the ID."
+  (dolist (case '(("https://www.youtube.com/@x/videos" "UULFabc")
+                  ("https://www.youtube.com/@x/streams" "UULVabc")
+                  ("https://www.youtube.com/@x" "UUabc")))
+    (let ((requested nil))
+      (cl-letf (((symbol-function 'vidiot-gt--fetch-uploads-playlist-id)
+                 (lambda (_h) (error "should not have been called")))
+                ((symbol-function 'vidiot-gt--fetch-all-videos)
+                 (lambda (id &rest _)
+                   (push id requested)
+                   (vidiot-gt-test--fetch-result (vidiot-gt-test--fake-fetched '("v1"))))))
+        (with-temp-buffer
+          (org-mode)
+          (insert "#+VIDIOT-GT_LIST: " (car case) " :channel-id=UCabc\n")
+          (goto-char (point-min))
+          (vidiot-gt-update-at-point)
+          (should (equal requested (list (cadr case)))))))))
+
+(ert-deftest vidiot-gt-test/channel-id-wins-over-the-handle ()
+  "When both are there, `:channel-id' is used and the handle is not checked."
+  (let ((requested nil))
+    (cl-letf (((symbol-function 'vidiot-gt--fetch-uploads-playlist-id)
+               (lambda (_h) (error "should not have been called")))
+              ((symbol-function 'vidiot-gt--fetch-all-videos)
+               (lambda (id &rest _)
+                 (push id requested)
+                 (vidiot-gt-test--fetch-result (vidiot-gt-test--fake-fetched '("v1"))))))
+      (with-temp-buffer
+        (org-mode)
+        (insert "#+VIDIOT-GT_LIST: https://www.youtube.com/@someone-else :channel-id=UCabc\n")
+        (goto-char (point-min))
+        (vidiot-gt-update-at-point)
+        (should (equal requested '("UUabc")))))))
+
+(ert-deftest vidiot-gt-test/first-lookup-writes-the-channel ()
+  "Without `:channel-id' the handle is looked up once and the ID written down;
+the next update makes no lookup."
+  (let ((lookups 0))
+    (cl-letf (((symbol-function 'vidiot-gt--now) (lambda () "2026-11-29T18:00:00+09:00"))
+              ((symbol-function 'vidiot-gt--fetch-uploads-playlist-id)
+               (lambda (handle)
+                 (setq lookups (1+ lookups))
+                 (concat "UU" (substring handle 1))))
+              ((symbol-function 'vidiot-gt--fetch-all-videos)
+               (lambda (_id &rest _)
+                 (vidiot-gt-test--fetch-result (vidiot-gt-test--fake-fetched '("v1"))))))
+      (with-temp-buffer
+        (org-mode)
+        (insert "#+VIDIOT-GT_LIST: https://www.youtube.com/@x/videos :newest=5\n")
+        (goto-char (point-min))
+        (vidiot-gt-update-at-point)
+        (should (equal (vidiot-gt-test--first-line)
+                       (concat "#+VIDIOT-GT_LIST: https://www.youtube.com/@x/videos :newest=5"
+                               " :channel-id=UCx :scraped=2026-11-29T18:00:00+09:00")))
+        (vidiot-gt-update-at-point)
+        (should (= lookups 1))))))
+
+(ert-deftest vidiot-gt-test/async-channel-id-skips-the-lookup ()
+  "In the background too, `:channel-id' means no lookup request."
+  (vidiot-gt-test--with-async
+      (vidiot-gt-test--uploads-responder vidiot-gt-test--three-pages 5)
+    (with-temp-buffer
+      (org-mode)
+      (insert "#+VIDIOT-GT_LIST: https://www.youtube.com/@x/videos :channel-id=UCx\n")
+      (goto-char (point-min))
+      (vidiot-gt-update-at-point)
+      (should (string-match-p "/playlistItems.*playlistId=UULFx"
+                              (car (car vidiot-gt-test--async-queue))))
+      (vidiot-gt-test--drain)
+      (should (equal (vidiot-gt-test--sorted-ids) '("v1" "v2" "v3" "v4" "v5"))))))
+
+(ert-deftest vidiot-gt-test/async-first-lookup-writes-the-channel ()
+  "In the background, the looked-up ID is written with the table."
+  (vidiot-gt-test--with-async
+      (vidiot-gt-test--uploads-responder vidiot-gt-test--three-pages 5)
+    (with-temp-buffer
+      (org-mode)
+      (insert "#+VIDIOT-GT_LIST: https://www.youtube.com/@x/videos\n")
+      (goto-char (point-min))
+      (vidiot-gt-update-at-point)
+      (should (string-match-p "/channels" (car (car vidiot-gt-test--async-queue))))
+      (vidiot-gt-test--drain)
+      (should (equal (vidiot-gt-test--first-line)
+                     (concat "#+VIDIOT-GT_LIST: https://www.youtube.com/@x/videos"
+                             " :channel-id=UCx :scraped=2026-11-28T02:00:00Z"))))))
+
 ;;; Fixture: a real org file's playlist section
 
 (defconst vidiot-gt-test--fixture
@@ -2997,7 +3190,9 @@ of the videos list; the rest are older streams and two shorts."
                        '("UULFNFL" "UULFCBCNews" "UUsachactube"
                          "UULVsachactube" "UULFsachactube")))
         (goto-char (point-min))
-        (should (re-search-forward "^#\\+VIDIOT-GT_SUMMARY: :since=-7d$" nil t))))))
+        ;; The summary is rebuilt after the lists, and records when.
+        (should (re-search-forward
+                 "^#\\+VIDIOT-GT_SUMMARY: :since=-7d :last-updated=[-0-9T:+Z]+$" nil t))))))
 
 (provide 'vidiot-gt-test)
 ;;; vidiot-gt-test.el ends here

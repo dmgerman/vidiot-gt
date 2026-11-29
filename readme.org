@@ -150,6 +150,24 @@ The tab at the end of the URL selects which uploads are fetched:
 YouTube keeps a playlist for each of these tabs, so selecting a tab
 costs nothing extra.
 
+*Channel ID*
+
+The API knows channels by ID, not by handle, so the first update of a
+channel URL looks the handle up (one request) and writes the channel's
+ID on the line:
+
+#+begin_src org
+,#+VIDIOT-GT_LIST: https://www.youtube.com/@sachactube/videos :channel-id=UClT2UAbC6j7TqOWurVhkuHQ :scraped=...
+#+end_src
+
+From then on the ID is used and the handle is not looked up again,
+which halves the cost of a refresh.  The ID comes first: when a line
+has =:channel-id=, the handle in the URL is neither looked up nor
+checked against it.  So if you change the URL to another channel,
+delete =:channel-id= too, or the old channel is still fetched.  You
+may also write =:channel-id= yourself.  It is refused on a
+=playlist?list== URL, which names its playlist directly.
+
 *Optional parameters*
 
 Append =:name=value= parameters directly to the URL (or after a
@@ -163,13 +181,15 @@ space).  Five parameters are recognized:
 - =:min-length=N= — keep only videos whose duration is at least =N=
   minutes.  Videos with unknown duration are excluded.
 - =:since=DATE= — keep only videos published on =DATE= or later.
-  =DATE= may also be =-Nd=: =N= days before today.
+  =DATE= may also be =-Nd=: =N= days before today (your local date).
   =DATE= is written =YYYYMMDD= or =YYYY-MM-DD=.  Videos with an
   unknown publication date are excluded.
 - =:name=TEXT= — the list's name in summaries (see /Summaries/);
   quote it if it has spaces.
 - =:keyword=WORD= — the list's keyword, shown in its rows of
   summaries; one word.
+- =:channel-id=UC...= — the channel of a channel URL; written by
+  vidiot-gt after its first lookup (see /Channel ID/ above).
 - =:scraped=TIME= — written by vidiot-gt, not by you: when the list
   was last scraped.  See /Refreshing since the last scrape/ below.
 - =:reverse=t= — show the oldest video first; without it, or with
@@ -363,10 +383,11 @@ These notes are *preserved* on every update, from either command.
 *Refreshing since the last scrape*
 
 After every successful update vidiot-gt records the time on the
-directive line, as a =:scraped= parameter in UTC:
+directive line, as a =:scraped= parameter, in local time with its
+offset from UTC (so it stays exact if your time zone changes):
 
 #+begin_src org
-,#+VIDIOT-GT_LIST: https://www.youtube.com/@CBCNews/videos :newest=10 :scraped=2026-11-28T01:53:44Z
+,#+VIDIOT-GT_LIST: https://www.youtube.com/@CBCNews/videos :newest=10 :scraped=2026-11-28T10:53:44+09:00
 #+end_src
 
 The next update fetches only what is newer than that time:
@@ -462,7 +483,9 @@ its summary row, marked with =⚠= and named in a message.  The mark
 goes on the first update after the two notes agree.
 
 /Updating/.  =C-c C-c= or =M-x vidiot-gt-update-at-point= on a
-summary rebuilds it from the tables as they are.  With =C-u= it first
+summary rebuilds it from the tables as they are, and records when on
+its line, as =:last-updated= in local time with its offset
+(=:last-updated=2026-11-29T18:00:00+09:00=).  With =C-u= it first
 copies its notes to its lists, then refreshes those lists, then
 rebuilds.  =M-x vidiot-gt-update-all= does the same for every summary
 of the buffer: notes first, lists next, summaries last.  Each rebuild,

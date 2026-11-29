@@ -842,17 +842,21 @@ fetched ones instead of after all of them."
     ("name"       . text)
     ("keyword"    . word)
     ("reverse"    . boolean)
+    ("channel-id" . channel)
     ("scraped"    . timestamp))
   "Directive parameters accepted after the URL, as (NAME . TYPE).
 Each is written `:NAME=VALUE'; TYPE constrains the accepted VALUE
 and is one of `integer', `date' (YYYYMMDD, YYYY-MM-DD, or -Nd for N
 days before today), `regexp' (a bare token, or any text inside double
 quotes), `text' (written like a regexp, but any text), `word' (one
-bare word), `boolean' (t or nil), or `timestamp' (a UTC time,
-YYYY-MM-DDTHH:MM:SSZ).  `name' names the list in summaries, and
-`keyword' is the list's keyword there; `reverse' t shows the table oldest first
-instead of newest first; `scraped' is written by vidiot-gt itself
-after each successful update.")
+bare word), `boolean' (t or nil), `timestamp' (a time with its zone,
+such as 2026-11-28T10:53:44+09:00 or ...Z), or `channel' (a channel
+ID, UC...).  `name' names the list in summaries, and `keyword' is the
+list's keyword there; `channel-id' is the channel of a channel URL,
+written by vidiot-gt after its first lookup and used instead of the
+handle; `reverse' t shows the table oldest first instead of newest
+first; `scraped' is written by vidiot-gt itself after each
+successful update.")
 
 (defconst vidiot-gt--summary-param-specs
   '(("newest"     . integer)
@@ -860,10 +864,12 @@ after each successful update.")
     ("since"      . date)
     ("match"      . regexp)
     ("reverse"    . boolean)
-    ("scope"      . scope))
+    ("scope"      . scope)
+    ("last-updated" . timestamp))
   "Parameters a summary directive accepts, as (NAME . TYPE).
 They are those of `vidiot-gt--param-specs' that select or order rows,
-plus `scope' (`buffer' or `subtree').")
+plus `scope' (`buffer' or `subtree') and `last-updated', which
+vidiot-gt writes after each rebuild.")
 
 (defun vidiot-gt--param-value-regexp (type)
   "Return the regexp matching the value of a parameter of TYPE.
@@ -876,8 +882,10 @@ a `regexp' parameter, which is captured in group 2."
     ('scope "\\([a-z]+\\)")
     ('boolean "\\(t\\|nil\\)")
     ('word "\\([^\"[:space:]]+\\)")
+    ('channel "\\(UC[A-Za-z0-9_-]+\\)")
     ('timestamp (concat "\\([0-9]\\{4\\}-[0-9]\\{2\\}-[0-9]\\{2\\}"
-                        "T[0-9]\\{2\\}:[0-9]\\{2\\}:[0-9]\\{2\\}Z\\)"))))
+                        "T[0-9]\\{2\\}:[0-9]\\{2\\}:[0-9]\\{2\\}"
+                        "\\(?:Z\\|[+-][0-9]\\{2\\}:[0-9]\\{2\\}\\)\\)"))))
 
 (defun vidiot-gt--normalize-date (string)
   "Normalize STRING, a YYYYMMDD or YYYY-MM-DD date, to YYYY-MM-DD.
@@ -886,9 +894,13 @@ nil when STRING does not denote a plausible calendar date."
   (if (string-match "\\`-\\([0-9]+\\)d\\'" string)
       ;; Read the days before parsing the clock, which uses the match data.
       (let ((days (string-to-number (match-string 1 string))))
+        ;; Today is the date of now as written, in its own time zone;
+        ;; noon keeps the day arithmetic clear of any zone change.
         (format-time-string
          "%Y-%m-%d"
-         (time-subtract (encode-time (iso8601-parse (vidiot-gt--now)))
+         (time-subtract (encode-time (iso8601-parse
+                                      (concat (substring (vidiot-gt--now) 0 10)
+                                              "T12:00:00Z")))
                         (* 86400 days))
          t))
     (vidiot-gt--normalize-calendar-date string)))
@@ -905,12 +917,16 @@ Return nil when STRING does not denote a plausible calendar date."
               (substring digits 6 8)))))
 
 (defun vidiot-gt--normalize-timestamp (string)
-  "Return STRING, a YYYY-MM-DDTHH:MM:SSZ time, when it is a plausible one.
-Return nil when its date or its time of day is out of range."
+  "Return STRING, a time such as 2026-11-28T10:53:44+09:00, when plausible.
+The zone is Z (UTC) or an offset +HH:MM / -HH:MM.  Return nil when the
+date, the time of day or the offset is out of range."
   (and (vidiot-gt--normalize-calendar-date (substring string 0 10))
        (< (string-to-number (substring string 11 13)) 24)
        (< (string-to-number (substring string 14 16)) 60)
        (< (string-to-number (substring string 17 19)) 60)
+       (or (= (length string) 20)
+           (and (< (string-to-number (substring string 20 22)) 24)
+                (< (string-to-number (substring string 23 25)) 60)))
        string))
 
 (defun vidiot-gt--param-value (type raw)
@@ -919,7 +935,7 @@ Return nil when RAW is not a valid value for TYPE."
   (pcase type
     ('integer (string-to-number raw))
     ('date (vidiot-gt--normalize-date raw))
-    ((or 'text 'word) raw)
+    ((or 'text 'word 'channel) raw)
     ;; The value stays a string: nil here would mean "invalid".
     ('boolean raw)
     ('scope (car (member (intern raw) '(buffer subtree))))
@@ -1047,16 +1063,24 @@ playlist is fetched."
                    videos))))
 
 (defun vidiot-gt--now ()
-  "Return the current time as a UTC timestamp, YYYY-MM-DDTHH:MM:SSZ."
-  (format-time-string "%Y-%m-%dT%H:%M:%SZ" nil t))
+  "Return the current local time with its UTC offset.
+For example 2026-11-28T10:53:44+09:00: easy to read, and still exact
+when the machine's time zone changes."
+  (format-time-string "%Y-%m-%dT%H:%M:%S%:z"))
+
+(defun vidiot-gt--directive-with-param (body name value)
+  "Return directive BODY with its parameter NAME set to VALUE.
+Any `:NAME=' already in BODY is removed, and the new one is appended
+at the end."
+  (string-trim
+   (concat (string-trim
+            (replace-regexp-in-string
+             (concat "[[:space:]]*:" (regexp-quote name) "=[^[:space:]]*") "" body))
+           " :" name "=" value)))
 
 (defun vidiot-gt--directive-with-scraped (body time)
-  "Return directive BODY with its scrape time set to TIME.
-Any `:scraped=' already in BODY is removed, and the new one is
-appended at the end."
-  (concat (string-trim
-           (replace-regexp-in-string "[[:space:]]*:scraped=[^[:space:]]*" "" body))
-          " :scraped=" time))
+  "Return directive BODY with its scrape time set to TIME."
+  (vidiot-gt--directive-with-param body "scraped" time))
 
 (defun vidiot-gt--scrape-cutoff (scraped)
   "Return the time before which a refresh since SCRAPED stops looking.
@@ -1146,9 +1170,13 @@ INCREMENTAL, and the SCRAPE-TIME to record."
              ;; Try to extract playlist ID, or get it from channel handle
              (playlist-id (vidiot-gt--extract-playlist-id url))
              (handle (unless playlist-id
-                       (vidiot-gt--extract-channel-handle url))))
+                       (vidiot-gt--extract-channel-handle url)))
+             (channel-id (cdr (assq 'channel-id params))))
         (unless (or playlist-id handle)
           (error "Could not extract playlist ID or channel handle from: %s" url))
+        (when (and playlist-id channel-id)
+          (user-error "%s: :channel-id is for channel URLs; %s is a playlist"
+                      vidiot-gt-directive url))
         (list :body line
               :url url
               :offset offset
@@ -1163,7 +1191,27 @@ INCREMENTAL, and the SCRAPE-TIME to record."
               ;; fetch is still newer than the recorded time.
               :scrape-time (vidiot-gt--now)
               :playlist-id playlist-id
-              :handle handle)))))
+              :handle handle
+              :channel-id channel-id)))))
+
+(defun vidiot-gt--uploads-of-channel (channel-id)
+  "Return the uploads playlist of CHANNEL-ID: its ID with UU for UC."
+  (concat "UU" (substring channel-id 2)))
+
+(defun vidiot-gt--channel-of-uploads (uploads-id)
+  "Return the channel whose uploads playlist is UPLOADS-ID."
+  (concat "UC" (substring uploads-id 2)))
+
+(defun vidiot-gt--known-playlist-id (plan)
+  "Return the playlist PLAN fetches when no lookup is needed, or nil.
+That is its playlist URL's ID, or, for a channel URL with
+`:channel-id', the playlist of the URL's tab on that channel; the
+handle is then not looked up, nor checked against the ID."
+  (or (plist-get plan :playlist-id)
+      (when (plist-get plan :channel-id)
+        (vidiot-gt--channel-tab-playlist-id
+         (vidiot-gt--uploads-of-channel (plist-get plan :channel-id))
+         (plist-get plan :url)))))
 
 (defun vidiot-gt--plan-label (plan)
   "Return a short name, for messages, of the list that PLAN is for."
@@ -1413,10 +1461,17 @@ time.  The whole write is one undo step."
       (save-excursion
         (beginning-of-line)
         (when (looking-at (vidiot-gt--directive-regexp))
-          (replace-match (vidiot-gt--directive-with-scraped
-                          (string-trim (match-string 1))
-                          (plist-get plan :scrape-time))
-                         t t nil 1))))))
+          ;; Build the new body before matching again: building it
+          ;; runs string functions that change the match data.
+          (let ((body (vidiot-gt--directive-with-scraped
+                       (let ((learned (plist-get plan :learned-channel-id)))
+                         (if learned
+                             (vidiot-gt--directive-with-param
+                              (string-trim (match-string 1)) "channel-id" learned)
+                           (string-trim (match-string 1))))
+                       (plist-get plan :scrape-time))))
+            (looking-at (vidiot-gt--directive-regexp))
+            (replace-match body t t nil 1)))))))
 
 (defun vidiot-gt--update-at-point (&optional full)
   "Update YouTube playlist table at current directive line.
@@ -1438,13 +1493,17 @@ background version."
       (when plan
         (let* ((table (vidiot-gt--table-at-directive))
                (_ (vidiot-gt--check-note-columns (cdr table) (vidiot-gt--plan-label plan)))
+               (uploads (unless (vidiot-gt--known-playlist-id plan)
+                          (message "Fetching channel info for %s..." (plist-get plan :handle))
+                          (vidiot-gt--fetch-uploads-playlist-id (plist-get plan :handle))))
+               (plan (if uploads
+                         (append (list :learned-channel-id
+                                       (vidiot-gt--channel-of-uploads uploads))
+                                 plan)
+                       plan))
                (playlist-id
-                (or (plist-get plan :playlist-id)
-                    (progn
-                      (message "Fetching channel info for %s..." (plist-get plan :handle))
-                      (vidiot-gt--channel-tab-playlist-id
-                       (vidiot-gt--fetch-uploads-playlist-id (plist-get plan :handle))
-                       (plist-get plan :url)))))
+                (or (vidiot-gt--known-playlist-id plan)
+                    (vidiot-gt--channel-tab-playlist-id uploads (plist-get plan :url))))
                (_ (vidiot-gt--announce-fetch plan playlist-id))
                (options (vidiot-gt--fetch-options
                          plan playlist-id
@@ -1546,7 +1605,7 @@ in CALLBACK, ends the job as failed."
            (request (lambda (url callback)
                       (vidiot-gt--job-request ov url callback)))
            (fetch
-            (lambda (playlist-id)
+            (lambda (playlist-id &optional learned)
               (vidiot-gt--announce-fetch plan playlist-id)
               (let ((options
                      (vidiot-gt--fetch-options
@@ -1559,22 +1618,26 @@ in CALLBACK, ends the job as failed."
                                   (cdr (vidiot-gt--table-at-directive))))))))
                 (vidiot-gt--fetch-all-videos-async
                  playlist-id request
-                 (lambda (fetched) (vidiot-gt--job-write ov options fetched))
+                 (lambda (fetched)
+                   (vidiot-gt--job-write ov (append (list :learned-channel-id learned)
+                                                    options)
+                                         fetched))
                  (plist-get options :keep-p)
                  (plist-get options :limit)
                  (plist-get options :stop-p)
                  (plist-get options :skip-p))))))
       (condition-case err
-          (if (plist-get plan :playlist-id)
-              (funcall fetch (plist-get plan :playlist-id))
+          (if (vidiot-gt--known-playlist-id plan)
+              (funcall fetch (vidiot-gt--known-playlist-id plan))
             (funcall request
                      (vidiot-gt--uploads-url (plist-get plan :handle))
                      (lambda (response)
-                       (funcall fetch
-                                (vidiot-gt--channel-tab-playlist-id
-                                 (vidiot-gt--uploads-from-response
-                                  response (plist-get plan :handle))
-                                 (plist-get plan :url))))))
+                       (let ((uploads (vidiot-gt--uploads-from-response
+                                       response (plist-get plan :handle))))
+                         (funcall fetch
+                                  (vidiot-gt--channel-tab-playlist-id
+                                   uploads (plist-get plan :url))
+                                  (vidiot-gt--channel-of-uploads uploads))))))
         (error (vidiot-gt--job-finish ov (error-message-string err)))))))
 
 (defun vidiot-gt--job-write (ov options fetched)
@@ -1593,7 +1656,10 @@ the update are kept."
             (let* ((table (vidiot-gt--table-at-directive))
                    (_ (vidiot-gt--check-note-columns (cdr table) (vidiot-gt--plan-label plan)))
                    (result (vidiot-gt--final-rows plan options (cdr table) fetched)))
-              (vidiot-gt--write-update plan (car table) (car result))
+              (vidiot-gt--write-update
+               (append (list :learned-channel-id (plist-get options :learned-channel-id))
+                       plan)
+               (car table) (car result))
               (vidiot-gt--job-finish ov nil
                                      (format "%d videos, %d new"
                                              (length (nth 1 result))
@@ -2083,6 +2149,16 @@ The whole rebuild, notes copied to lists included, is one undo step."
                (vidiot-gt--aligned-table
                 (if (equal (cdr (assq 'reverse params)) "t") (reverse rows) rows))
              ""))
+          ;; Record the rebuild on the summary line, in the same undo step.
+          (goto-char start)
+          (when (looking-at (vidiot-gt--summary-regexp))
+            ;; Build the new body before matching again: building it
+            ;; runs string functions that change the match data.
+            (let ((body (concat " " (vidiot-gt--directive-with-param
+                                     (string-trim (match-string 1))
+                                     "last-updated" (vidiot-gt--now)))))
+              (looking-at (vidiot-gt--summary-regexp))
+              (replace-match body t t nil 1)))
           (message "vidiot-gt: summary of %d row%s%s"
                    (length rows) (if (= (length rows) 1) "" "s")
                    (if warned
