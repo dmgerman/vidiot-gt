@@ -111,12 +111,24 @@ a line there plus a branch in `vidiot-gt--param-value-regexp` and
 | `:min-length=N` | integer | Keep videos of at least N minutes |
 | `:since=DATE` | date | Keep videos published on/after DATE (`YYYYMMDD` or `YYYY-MM-DD`) |
 | `:match=REGEXP` | regexp | Keep videos whose title matches, case-insensitively; quote if it has spaces |
+| `:reverse=t` | boolean | Show the table oldest first (default: newest first) |
 | `:scraped=TIME` | timestamp | Written by vidiot-gt after each successful update (UTC, `YYYY-MM-DDTHH:MM:SSZ`); the next update refreshes since then |
 
 Semantics worth remembering:
 
 - Index 0 is the **oldest** video, so `:newest` yields the highest
   indices, never a fresh 0..N-1 numbering.
+- Tables **show** the newest row first (summaries too); `:reverse=t`
+  shows the oldest first.  Only `vidiot-gt--write-update` (via
+  `vidiot-gt--in-display-order`) and the summary writer order rows for
+  display: everything else, merge and `:newest` included, works on
+  rows in index order, so `:reverse` changes nothing else.  Its
+  `boolean` value stays the string "t" or "nil" (nil from a
+  parameter reader means invalid).
+- Point is anchored to its row and cell
+  (`vidiot-gt--keeping-point-on-rows`, `vidiot-gt--row-anchor`) by the
+  commands and the background writers, since rows move when new videos
+  arrive.  It must wrap the outermost `save-excursion`.
 - Indices are assigned **before** content filtering, so gaps show
   where a filtered video sits in the playlist.
 - `:newest` is applied **last**, to whatever survived the other
@@ -281,7 +293,7 @@ also take `:name` (type `text`), their name in summaries.
 
 | Column | Content | Description |
 |--------|---------|-------------|
-| 1 | Index | Video position (0-based, oldest first) |
+| 1 | Index | Video position (0 = the oldest video); rows are shown newest first |
 | 2 | Note1 | User manual note (preserved on update) |
 | 3 | Note2 | User manual note (preserved on update) |
 | 4 | Duration | Video length (HH:MM:SS or MM:SS) |

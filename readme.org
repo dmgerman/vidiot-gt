@@ -170,6 +170,8 @@ space).  Five parameters are recognized:
   quote it if it has spaces.
 - =:scraped=TIME= — written by vidiot-gt, not by you: when the list
   was last scraped.  See /Refreshing since the last scrape/ below.
+- =:reverse=t= — show the oldest video first; without it, or with
+  =:reverse=nil=, the newest comes first.
 - =:match=REGEXP= — keep only videos whose title matches =REGEXP=, an
   Emacs regular expression matched case-insensitively.  Quote the
   value (=:match="About That"=) whenever it contains spaces; a value
@@ -179,6 +181,11 @@ Filtered videos keep their original position as their index, so gaps
 in the index column reflect where a video sits in the underlying
 playlist.  Index 0 is the *oldest* video; =:newest= therefore yields
 the highest indices, not a fresh numbering from zero.
+
+The table shows the newest video first.  =:reverse=t= shows the
+oldest first instead (=:reverse=nil=, the default, is newest first).
+Only the order changes: the indices, and what =:newest= keeps, stay
+the same.
 
 The filters compose: =:newest= is applied last, to whatever survived
 the others.  So =:newest=10 :match="About That"= means "the 10 newest
@@ -391,8 +398,11 @@ full scrape.
 - A row that is no longer fetched --- because it was filtered out by a
   directive parameter or removed from the playlist --- is kept in the
   table *only when it carries an annotation* in column 2 or 3.  It
-  keeps the index it was last given, and the table is sorted by index,
-  so it remains in the same position instead of moving to the bottom.
+  keeps the index it was last given, and the table is sorted by index
+  (newest first, or oldest first with =:reverse=t=), so it remains in
+  the same position instead of moving to the end.
+- Point stays on the row and cell it was on, even when an update
+  moves that row.
   Unannotated rows that are no longer fetched are removed, so
   tightening a filter deletes rows from the table rather than adding
   to it.
@@ -426,8 +436,9 @@ table, without fetching anything:
 - A video in several lists appears once, from the first of them in
   the buffer.
 - A summary never reads another summary.
-- Parameters: =:newest=, =:since= (including =-7d=), =:min-length=
-  and =:match=, as for lists, and =:scope=subtree= to read only the
+- Parameters: =:newest=, =:since= (including =-7d=), =:min-length=,
+  =:match= and =:reverse=t= (oldest first), as for lists, and
+  =:scope=subtree= to read only the
   lists in the subtree of the heading the summary is under.  Without
   it the summary reads the whole buffer.
 
@@ -450,7 +461,7 @@ notes copied included, is one undo step.
 
 | Column | Description                                      | Example                   |
 |--------+--------------------------------------------------+---------------------------|
-| 1      | Playlist position (0-based, oldest first)        | =0=, =1=, =19999=         |
+| 1      | Playlist position (0 = the oldest video)         | =0=, =1=, =19999=         |
 | 2      | Manual note column 1                             | =watched=                 |
 | 3      | Manual note column 2                             | =important=               |
 | 4      | Video duration                                   | =7:13=, =1:23:45=         |

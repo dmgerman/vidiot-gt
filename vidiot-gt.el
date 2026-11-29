@@ -797,25 +797,28 @@ fetched ones instead of after all of them."
     ("since"      . date)
     ("match"      . regexp)
     ("name"       . text)
+    ("reverse"    . boolean)
     ("scraped"    . timestamp))
   "Directive parameters accepted after the URL, as (NAME . TYPE).
 Each is written `:NAME=VALUE'; TYPE constrains the accepted VALUE
 and is one of `integer', `date' (YYYYMMDD, YYYY-MM-DD, or -Nd for N
 days before today), `regexp' (a bare token, or any text inside double
-quotes), `text' (written like a regexp, but any text), or `timestamp'
-\(a UTC time, YYYY-MM-DDTHH:MM:SSZ).  `name' names the list in
-summaries; `scraped' is written by vidiot-gt itself after each
-successful update.")
+quotes), `text' (written like a regexp, but any text), `boolean' (t
+or nil), or `timestamp' (a UTC time, YYYY-MM-DDTHH:MM:SSZ).  `name'
+names the list in summaries; `reverse' t shows the table oldest first
+instead of newest first; `scraped' is written by vidiot-gt itself
+after each successful update.")
 
 (defconst vidiot-gt--summary-param-specs
   '(("newest"     . integer)
     ("min-length" . integer)
     ("since"      . date)
     ("match"      . regexp)
+    ("reverse"    . boolean)
     ("scope"      . scope))
   "Parameters a summary directive accepts, as (NAME . TYPE).
-They are those of `vidiot-gt--param-specs' that select rows, plus
-`scope' (`buffer' or `subtree').")
+They are those of `vidiot-gt--param-specs' that select or order rows,
+plus `scope' (`buffer' or `subtree').")
 
 (defun vidiot-gt--param-value-regexp (type)
   "Return the regexp matching the value of a parameter of TYPE.
@@ -826,6 +829,7 @@ a `regexp' parameter, which is captured in group 2."
     ('date "\\([0-9]\\{8\\}\\|[0-9]\\{4\\}-[0-9]\\{2\\}-[0-9]\\{2\\}\\|-[0-9]+d\\)")
     ((or 'regexp 'text) "\\(?:\"\\([^\"]*\\)\"\\|\\([^\"[:space:]]+\\)\\)")
     ('scope "\\([a-z]+\\)")
+    ('boolean "\\(t\\|nil\\)")
     ('timestamp (concat "\\([0-9]\\{4\\}-[0-9]\\{2\\}-[0-9]\\{2\\}"
                         "T[0-9]\\{2\\}:[0-9]\\{2\\}:[0-9]\\{2\\}Z\\)"))))
 
@@ -870,6 +874,8 @@ Return nil when RAW is not a valid value for TYPE."
     ('integer (string-to-number raw))
     ('date (vidiot-gt--normalize-date raw))
     ('text raw)
+    ;; The value stays a string: nil here would mean "invalid".
+    ('boolean raw)
     ('scope (car (member (intern raw) '(buffer subtree))))
     ('timestamp (vidiot-gt--normalize-timestamp raw))
     ;; A syntactically invalid regexp makes `string-match-p' signal
@@ -1104,6 +1110,7 @@ INCREMENTAL, and the SCRAPE-TIME to record."
               :min-length (or (cdr (assq 'min-length params)) 0)
               :since (cdr (assq 'since params))
               :match (cdr (assq 'match params))
+              :reverse (equal (cdr (assq 'reverse params)) "t")
               :scraped scraped
               :incremental (and scraped (not full))
               ;; Taken before fetching, so a video uploaded during the
@@ -1245,6 +1252,63 @@ the filters select, FRESH the rows added for new videos."
       (org-table-align))
     (buffer-string)))
 
+(defun vidiot-gt--row-anchor (pos)
+  "Return where POS is, as (ID OCCURRENCE CELL OFFSET), or nil.
+That is when POS is on a table row with a video: ID is the video,
+OCCURRENCE how many rows with it come before in the buffer, CELL the
+number of `|' before POS on the line and OFFSET how far POS is past
+the last of them.  Rows can move when a table is rewritten; the anchor
+finds the same place on the same row afterwards."
+  (save-excursion
+    (goto-char pos)
+    (let* ((bol (line-beginning-position))
+           (row (vidiot-gt--parse-table-row
+                 (buffer-substring-no-properties bol (line-end-position))))
+           (id (and row (cdr (assoc 'video-id row)))))
+      (when id
+        (let* ((before (buffer-substring-no-properties bol pos))
+               (cell (seq-count (lambda (c) (eq c ?|)) before))
+               (last-bar (and (> cell 0) (string-match ".*|" before) (match-end 0))))
+          (list id
+                (how-many (vidiot-gt--row-regexp id) (point-min) bol)
+                cell
+                (- (length before) (or last-bar 0))))))))
+
+(defun vidiot-gt--row-regexp (id)
+  "Return the regexp matching a table row whose link is to video ID."
+  (format "^[[:space:]]*|.*v=%s\\]" (regexp-quote id)))
+
+(defun vidiot-gt--anchor-position (anchor)
+  "Return the position ANCHOR (see `vidiot-gt--row-anchor') now denotes, or nil."
+  (pcase-let ((`(,id ,occurrence ,cell ,offset) anchor))
+    (save-excursion
+      (goto-char (point-min))
+      (when (re-search-forward (vidiot-gt--row-regexp id) nil t (1+ occurrence))
+        (beginning-of-line)
+        (let ((eol (line-end-position)))
+          (when (or (zerop cell) (search-forward "|" eol t cell))
+            (min (+ (point) offset)
+                 (save-excursion
+                   (if (search-forward "|" eol t) (1- (point)) eol)))))))))
+
+(defmacro vidiot-gt--keeping-point-on-rows (&rest body)
+  "Run BODY, then put point back on the table row and cell it was on.
+The same holds for every window showing the buffer.  A row whose
+video is gone leaves point where BODY put it."
+  (declare (indent 0) (debug t))
+  (let ((anchors (make-symbol "anchors")))
+    `(let ((,anchors (cons (cons nil (vidiot-gt--row-anchor (point)))
+                           (mapcar (lambda (w) (cons w (vidiot-gt--row-anchor (window-point w))))
+                                   (get-buffer-window-list nil nil t)))))
+       (prog1 (progn ,@body)
+         (mapc (lambda (pair)
+                 (let ((pos (and (cdr pair) (vidiot-gt--anchor-position (cdr pair)))))
+                   (when pos
+                     (if (car pair)
+                         (set-window-point (car pair) pos)
+                       (goto-char pos)))))
+               ,anchors)))))
+
 (defun vidiot-gt--replace-table (bounds text)
   "Make TEXT the table of the directive on this line.
 BOUNDS is where the table is now, nil when it has none.  The text is
@@ -1269,12 +1333,23 @@ were on."
         (forward-line 1))
       (insert text)))))
 
+(defun vidiot-gt--in-display-order (rows reverse)
+  "Return ROWS ordered by index, in the order of a list table.
+Newest (highest index) first, or oldest first when REVERSE is non-nil.
+Rows with the same index keep their order."
+  (sort (copy-sequence rows)
+        (lambda (a b)
+          (if reverse
+              (< (vidiot-gt--row-index-value a) (vidiot-gt--row-index-value b))
+            (> (vidiot-gt--row-index-value a) (vidiot-gt--row-index-value b))))))
+
 (defun vidiot-gt--write-update (plan bounds rows)
   "Write ROWS as the table of the directive on this line, for PLAN.
 BOUNDS is where the table is now, nil when it has none; see
 `vidiot-gt--replace-table'.  The directive records PLAN's scrape
 time.  The whole write is one undo step."
-  (let ((table (vidiot-gt--aligned-table rows)))
+  (let ((table (vidiot-gt--aligned-table
+                (vidiot-gt--in-display-order rows (plist-get plan :reverse)))))
     (with-undo-amalgamate
       (vidiot-gt--replace-table bounds table)
       ;; Record the scrape only now that the table is written.
@@ -1448,7 +1523,8 @@ The table is written only when OV's directive still reads as it did
 when the update started; it is read again now, so notes typed during
 the update are kept."
   (with-current-buffer (overlay-buffer ov)
-    (save-excursion
+    (vidiot-gt--keeping-point-on-rows
+     (save-excursion
       (goto-char (overlay-start ov))
       (beginning-of-line)
       (let ((plan (overlay-get ov 'vidiot-gt-plan)))
@@ -1462,7 +1538,7 @@ the update are kept."
                                              (length (nth 1 result))
                                              (length (nth 2 result)))))
           (vidiot-gt--job-finish
-           ov "the directive changed during the update, so it was not written"))))))
+           ov "the directive changed during the update, so it was not written")))))))
 
 (defun vidiot-gt--job-finish (ov error &optional detail)
   "End job OV, a success when ERROR is nil and otherwise failed with ERROR.
@@ -1576,6 +1652,11 @@ table is written when it is done; `vidiot-gt-cancel' stops it.
 On a summary (`vidiot-gt-summary-directive') the summary is rebuilt
 from its lists; with FULL its lists are refreshed first."
   (interactive "P")
+  (vidiot-gt--keeping-point-on-rows
+    (vidiot-gt--update-at-point-command full)))
+
+(defun vidiot-gt--update-at-point-command (full)
+  "Do the work of `vidiot-gt-update-at-point' with FULL."
   (let ((pattern (vidiot-gt--any-directive-pattern)))
     (save-excursion
       (beginning-of-line)
@@ -1625,11 +1706,12 @@ once, and one message reports them all at the end.
 The buffer's summaries first copy their notes to the lists, and are
 rebuilt once every list is updated."
   (interactive "P")
-  (let ((summaries (vidiot-gt--directive-positions
-                    (vidiot-gt--summary-regexp) (point-min) (point-max))))
-    (save-excursion
-      (mapc (lambda (pos) (goto-char pos) (vidiot-gt--summary-push-notes)) summaries))
-    (vidiot-gt--update-lists (point-min) (point-max) full summaries)))
+  (vidiot-gt--keeping-point-on-rows
+    (let ((summaries (vidiot-gt--directive-positions
+                      (vidiot-gt--summary-regexp) (point-min) (point-max))))
+      (save-excursion
+        (mapc (lambda (pos) (goto-char pos) (vidiot-gt--summary-push-notes)) summaries))
+      (vidiot-gt--update-lists (point-min) (point-max) full summaries))))
 
 (defun vidiot-gt--update-lists (beg end full summaries)
   "Update the lists between BEG and END, then rebuild SUMMARIES.
@@ -1913,8 +1995,12 @@ The whole rebuild, notes copied to lists included, is one undo step."
                (warned (seq-filter (lambda (pair) (memq (cdr pair) '(conflict orphan)))
                                    statuses)))
           (goto-char start)
-          (vidiot-gt--replace-table (car (vidiot-gt--table-at-directive))
-                                    (if rows (vidiot-gt--aligned-table rows) ""))
+          (vidiot-gt--replace-table
+           (car (vidiot-gt--table-at-directive))
+           (if rows
+               (vidiot-gt--aligned-table
+                (if (equal (cdr (assq 'reverse params)) "t") (reverse rows) rows))
+             ""))
           (message "vidiot-gt: summary of %d row%s%s"
                    (length rows) (if (= (length rows) 1) "" "s")
                    (if warned
@@ -1957,15 +2043,16 @@ noted video the refresh no longer fetches is kept by its list."
   "Rebuild the summary of the waiting job OV; return non-nil when rebuilt."
   (when (overlay-buffer ov)
     (with-current-buffer (overlay-buffer ov)
-      (save-excursion
-        (goto-char (overlay-start ov))
-        (beginning-of-line)
-        (when (looking-at (vidiot-gt--summary-regexp))
-          (condition-case err
-              (vidiot-gt--rebuild-summary)
-            (error (message "vidiot-gt: summary not rebuilt: %s"
-                            (error-message-string err))
-                   nil)))))))
+      (vidiot-gt--keeping-point-on-rows
+        (save-excursion
+          (goto-char (overlay-start ov))
+          (beginning-of-line)
+          (when (looking-at (vidiot-gt--summary-regexp))
+            (condition-case err
+                (vidiot-gt--rebuild-summary)
+              (error (message "vidiot-gt: summary not rebuilt: %s"
+                              (error-message-string err))
+                     nil))))))))
 
 (defun vidiot-gt--follow-link (id &optional _arg)
   "Go to the list row of video ID: the target of a `vidiot-gt:' link."

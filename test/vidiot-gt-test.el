@@ -478,9 +478,10 @@ A 2019 video added to the playlist today must not survive
         (insert "#+VIDIOT-GT_LIST: https://www.youtube.com/playlist?list=PL_TEST\n")
         (goto-char (point-min))
         (vidiot-gt-update-at-point)
+        ;; Newest first: v2 above v1.
         (goto-char (point-min))
-        (should (search-forward "v1" nil t))
-        (should (search-forward "v2" nil t))))))
+        (should (search-forward "v2" nil t))
+        (should (search-forward "v1" nil t))))))
 
 (ert-deftest vidiot-gt-test/update-at-point-cmd-from-table-body ()
   "Point inside the table immediately below its directive: the command
@@ -496,9 +497,10 @@ walks up to `org-table-begin' and finds the directive on the previous line."
         ;; Put point on the second table row (well inside the table body).
         (forward-line -1)
         (vidiot-gt-update-at-point)
+        ;; Newest first: v2 above v1.
         (goto-char (point-min))
-        (should (search-forward "T-v1" nil t))
-        (should (search-forward "T-v2" nil t))))))
+        (should (search-forward "T-v2" nil t))
+        (should (search-forward "T-v1" nil t))))))
 
 (ert-deftest vidiot-gt-test/ctrl-c-ctrl-c-on-directive-line ()
   "With the hook installed, C-c C-c on a directive line updates its table."
@@ -511,9 +513,10 @@ walks up to `org-table-begin' and finds the directive on the previous line."
         (insert "#+VIDIOT-GT_LIST: https://www.youtube.com/playlist?list=PL_TEST :newest=2\n")
         (goto-char (point-min))
         (org-ctrl-c-ctrl-c)
+        ;; Newest first: v2 above v1.
         (goto-char (point-min))
-        (should (search-forward "v1" nil t))
-        (should (search-forward "v2" nil t))))))
+        (should (search-forward "v2" nil t))
+        (should (search-forward "v1" nil t))))))
 
 (ert-deftest vidiot-gt-test/ctrl-c-ctrl-c-declines-elsewhere ()
   "Off a directive line the hook returns nil and makes no fetch, so a
@@ -574,17 +577,7 @@ even if a matching directive exists further up in the buffer."
         (org-mode)
         (insert "#+VIDIOT-GT_LIST: https://www.youtube.com/playlist?list=PL_TEST:offset=2\n")
         (vidiot-gt-update-all)
-        (let* ((rows (save-excursion
-                       (goto-char (point-min))
-                       (let (acc)
-                         (while (re-search-forward "^[[:space:]]*|" nil t)
-                           (let ((line (buffer-substring-no-properties
-                                        (line-beginning-position)
-                                        (line-end-position))))
-                             (when-let* ((r (vidiot-gt--parse-table-row line)))
-                               (push r acc)))
-                           (forward-line 1))
-                         (nreverse acc)))))
+        (let* ((rows (vidiot-gt-test--rows-by-index)))
           (should (equal (length rows) 3))
           (should (equal (cdr (assoc 'index (nth 0 rows))) "2"))
           (should (equal (cdr (assoc 'video-id (nth 0 rows))) "v3"))
@@ -695,8 +688,14 @@ signals a `user-error'."
                 (url . ,(format "https://www.youtube.com/watch?v=%s" id)))))
           specs))
 
+(defun vidiot-gt-test--rows-by-index ()
+  "Parse every table row in the buffer, ordered by index (oldest first).
+Tests of what a table holds use this; the order a table shows its
+rows in is tested on its own (see `vidiot-gt-test/list-is-newest-first')."
+  (vidiot-gt--sort-rows (vidiot-gt-test--parsed-rows)))
+
 (defun vidiot-gt-test--parsed-rows ()
-  "Parse every table row in the current buffer as alists."
+  "Parse every table row in the current buffer as alists, in buffer order."
   (save-excursion
     (goto-char (point-min))
     (let (acc)
@@ -721,7 +720,7 @@ signals a `user-error'."
         (insert "#+VIDIOT-GT_LIST: https://www.youtube.com/playlist?list=PL_TEST:min-length=30\n")
         (goto-char (point-min))
         (vidiot-gt-update-at-point)
-        (let* ((rows (vidiot-gt-test--parsed-rows))
+        (let* ((rows (vidiot-gt-test--rows-by-index))
                (ids (mapcar (lambda (r) (cdr (assoc 'video-id r))) rows)))
           (should (equal ids '("v2" "v4" "v6"))))))))
 
@@ -778,7 +777,7 @@ signals a `user-error'."
         (insert "#+VIDIOT-GT_LIST: https://www.youtube.com/playlist?list=PL_TEST:min-length=30:offset=1\n")
         (goto-char (point-min))
         (vidiot-gt-update-at-point)
-        (let* ((rows (vidiot-gt-test--parsed-rows))
+        (let* ((rows (vidiot-gt-test--rows-by-index))
                (ids (mapcar (lambda (r) (cdr (assoc 'video-id r))) rows)))
           (should (equal ids '("v2" "v3"))))))))
 
@@ -793,7 +792,7 @@ signals a `user-error'."
         (insert "#+VIDIOT-GT_LIST: https://www.youtube.com/playlist?list=PL_TEST:min-length=30\n")
         (goto-char (point-min))
         (vidiot-gt-update-at-point)
-        (let* ((rows (vidiot-gt-test--parsed-rows))
+        (let* ((rows (vidiot-gt-test--rows-by-index))
                (ids (mapcar (lambda (r) (cdr (assoc 'video-id r))) rows)))
           (should (equal ids '("v1" "v3"))))))))
 
@@ -808,7 +807,7 @@ signals a `user-error'."
         (insert "#+VIDIOT-GT_LIST: https://www.youtube.com/playlist?list=PL_TEST:min-length=0\n")
         (goto-char (point-min))
         (vidiot-gt-update-at-point)
-        (let* ((rows (vidiot-gt-test--parsed-rows))
+        (let* ((rows (vidiot-gt-test--rows-by-index))
                (ids (mapcar (lambda (r) (cdr (assoc 'video-id r))) rows)))
           (should (equal ids '("v1" "v2" "v3"))))))))
 
@@ -953,7 +952,7 @@ signals a `user-error'."
       (goto-char (point-min))
       (vidiot-gt-update-at-point)
       (mapcar (lambda (r) (cdr (assoc 'video-id r)))
-              (vidiot-gt-test--parsed-rows)))))
+              (vidiot-gt-test--rows-by-index)))))
 
 (ert-deftest vidiot-gt-test/normalize-date ()
   "Both accepted date spellings normalize; implausible dates are rejected."
@@ -1208,8 +1207,8 @@ so an unrelated table further down was parsed, deleted, and replaced."
       ;; followed by its own two-row table.
       (should (equal (length (vidiot-gt-test--parsed-rows)) 4))
       (goto-char (point-min))
-      (should (re-search-forward "PL_ONE :scraped=[^\n]*\n| 0 .*\n| 1 .*\n" nil t))
-      (should (re-search-forward "PL_TWO :scraped=[^\n]*\n| 0 .*\n| 1 .*\n" nil t)))))
+      (should (re-search-forward "PL_ONE :scraped=[^\n]*\n| 1 .*\n| 0 .*\n" nil t))
+      (should (re-search-forward "PL_TWO :scraped=[^\n]*\n| 1 .*\n| 0 .*\n" nil t)))))
 
 ;;; :newest filter
 
@@ -1237,7 +1236,7 @@ so an unrelated table further down was parsed, deleted, and replaced."
       (goto-char (point-min))
       (vidiot-gt-update-at-point)
       (should (equal (mapcar (lambda (r) (cdr (assoc 'index r)))
-                             (vidiot-gt-test--parsed-rows))
+                             (vidiot-gt-test--rows-by-index))
                      '("2" "3"))))))
 
 (ert-deftest vidiot-gt-test/newest-counts-only-matching-videos ()
@@ -1335,7 +1334,7 @@ requests it served in its `vidiot-gt-test--pages-served' property."
       (goto-char (point-min))
       (vidiot-gt-update-at-point)
       (should (equal (vidiot-gt-test--pages-served) 1))
-      (let ((rows (vidiot-gt-test--parsed-rows)))
+      (let ((rows (vidiot-gt-test--rows-by-index)))
         (should (equal (mapcar (lambda (r) (cdr (assoc 'video-id r))) rows)
                        '("v8" "v9")))
         ;; Absolute positions come from the API's reported total of 9.
@@ -1396,7 +1395,7 @@ requests it served in its `vidiot-gt-test--pages-served' property."
       (goto-char (point-min))
       (vidiot-gt-update-at-point)
       (should (equal (mapcar (lambda (r) (cdr (assoc 'index r)))
-                             (vidiot-gt-test--parsed-rows))
+                             (vidiot-gt-test--rows-by-index))
                      '("0" "1"))))))
 
 ;;; Subtitles (WebVTT)
@@ -2495,6 +2494,110 @@ its lists are refreshed."
         (should (member "Sacha Chua all" sources))
         (should-not (member "Sacha Chua streams" sources))
         (should (member "NFL highlights" sources))))))
+
+;;; Row order: newest first, `:reverse=t' for oldest first
+
+(defun vidiot-gt-test--ids-in-order (directive-args fetched)
+  "Run an update with DIRECTIVE-ARGS over FETCHED; return the row IDs in order."
+  (cl-letf (((symbol-function 'vidiot-gt--fetch-all-videos)
+             (lambda (_id &rest _) (vidiot-gt-test--fetch-result fetched))))
+    (with-temp-buffer
+      (org-mode)
+      (insert "#+VIDIOT-GT_LIST: " directive-args "\n")
+      (goto-char (point-min))
+      (vidiot-gt-update-at-point)
+      (mapcar (lambda (r) (list (cdr (assoc 'index r)) (cdr (assoc 'video-id r))))
+              (vidiot-gt-test--parsed-rows)))))
+
+(defconst vidiot-gt-test--three-videos
+  '(("v1" "2026-11-01" "one") ("v2" "2026-11-02" "two") ("v3" "2026-11-03" "three"))
+  "Three videos, oldest first, as a fetch returns them.")
+
+(ert-deftest vidiot-gt-test/list-is-newest-first ()
+  "A list's table shows the newest video first; indices keep their meaning."
+  (should (equal (vidiot-gt-test--ids-in-order
+                  "https://www.youtube.com/playlist?list=PL_TEST"
+                  (vidiot-gt-test--fake-videos vidiot-gt-test--three-videos))
+                 '(("2" "v3") ("1" "v2") ("0" "v1"))))
+  (should (equal (vidiot-gt-test--ids-in-order
+                  "https://www.youtube.com/playlist?list=PL_TEST :reverse=nil"
+                  (vidiot-gt-test--fake-videos vidiot-gt-test--three-videos))
+                 '(("2" "v3") ("1" "v2") ("0" "v1")))))
+
+(ert-deftest vidiot-gt-test/list-reverse-is-oldest-first ()
+  "`:reverse=t' shows the oldest video first."
+  (should (equal (vidiot-gt-test--ids-in-order
+                  "https://www.youtube.com/playlist?list=PL_TEST :reverse=t"
+                  (vidiot-gt-test--fake-videos vidiot-gt-test--three-videos))
+                 '(("0" "v1") ("1" "v2") ("2" "v3")))))
+
+(ert-deftest vidiot-gt-test/reverse-changes-only-the-order ()
+  "`:newest' still keeps the newest videos; `:reverse' only orders them."
+  (should (equal (vidiot-gt-test--ids-in-order
+                  "https://www.youtube.com/playlist?list=PL_TEST :newest=2 :reverse=t"
+                  (vidiot-gt-test--fake-videos vidiot-gt-test--three-videos))
+                 '(("1" "v2") ("2" "v3")))))
+
+(ert-deftest vidiot-gt-test/reverse-rejects-other-values ()
+  "`:reverse' takes t or nil only."
+  (cl-letf (((symbol-function 'vidiot-gt--fetch-all-videos)
+             (lambda (_id &rest _) (error "should not have been called"))))
+    (dolist (bad '(":reverse=yes" ":reverse=1" ":reverse="))
+      (vidiot-gt-test--directive-should-error
+       (concat "https://www.youtube.com/playlist?list=PL_TEST " bad)))))
+
+(ert-deftest vidiot-gt-test/refresh-puts-new-rows-first ()
+  "A refresh adds its new rows at the top of a newest-first table."
+  (vidiot-gt-test--with-scrape vidiot-gt-test--three-pages 5
+    (with-temp-buffer
+      (org-mode)
+      (insert "#+VIDIOT-GT_LIST: https://www.youtube.com/@x/videos :scraped=2026-11-20T00:00:00Z\n"
+              (vidiot-gt-test--row-line "2" "" "v3" "three") "\n"
+              (vidiot-gt-test--row-line "1" "" "v2" "two") "\n"
+              (vidiot-gt-test--row-line "0" "" "v1" "one") "\n")
+      (goto-char (point-min))
+      (vidiot-gt-update-at-point)
+      (should (equal (mapcar (lambda (r) (cdr (assoc 'video-id r))) (vidiot-gt-test--parsed-rows))
+                     '("v5" "v4" "v3" "v2" "v1"))))))
+
+(ert-deftest vidiot-gt-test/point-follows-its-row-when-rows-move ()
+  "An update that reorders the rows leaves point on the same row and cell."
+  (cl-letf (((symbol-function 'vidiot-gt--fetch-all-videos)
+             (lambda (_id &rest _)
+               (vidiot-gt-test--fetch-result
+                (vidiot-gt-test--fake-videos vidiot-gt-test--three-videos)))))
+    (with-temp-buffer
+      (org-mode)
+      ;; Oldest first, as tables were written before newest first.
+      (insert "#+VIDIOT-GT_LIST: https://www.youtube.com/playlist?list=PL_TEST\n"
+              (vidiot-gt-test--row-line "0" "" "v1" "one") "\n"
+              (vidiot-gt-test--row-line "1" "" "v2" "two") "\n"
+              (vidiot-gt-test--row-line "2" "" "v3" "three") "\n")
+      (goto-char (point-min))
+      (search-forward "| tw")
+      (vidiot-gt-update-at-point)
+      (should (equal (mapcar (lambda (r) (cdr (assoc 'video-id r))) (vidiot-gt-test--parsed-rows))
+                     '("v3" "v2" "v1")))
+      (should (looking-at "o *|$"))
+      (should (string-match-p "v=v2\\]" (buffer-substring (line-beginning-position)
+                                                          (line-end-position)))))))
+
+(ert-deftest vidiot-gt-test/summary-reverse-is-oldest-first ()
+  "A summary's `:reverse=t' shows its rows oldest first; `:newest' still picks
+the newest."
+  (vidiot-gt-test--with-summary-clock
+    (with-temp-buffer
+      (vidiot-gt-test--two-lists)
+      (insert "* S\n#+VIDIOT-GT_SUMMARY: :newest=3 :reverse=t\n")
+      (vidiot-gt-test--update-summary)
+      (should (equal (mapcar #'car (vidiot-gt-test--summary-rows)) '("b1" "a2" "b2"))))))
+
+(ert-deftest vidiot-gt-test/summary-args-take-reverse ()
+  "A summary accepts `:reverse'."
+  (vidiot-gt-test--with-summary-clock
+    (should (equal (vidiot-gt--parse-summary-args ":reverse=t")
+                   '(t ((reverse . "t")))))
+    (should (equal (car (vidiot-gt--parse-summary-args ":reverse=maybe")) nil))))
 
 ;;; Fixture: a real org file's playlist section
 
