@@ -3856,6 +3856,86 @@ a different one there keeps the summary row, marked."
                (lambda (_id &rest _) (error "should not have been called"))))
       (vidiot-gt-test--directive-should-error "https://www.youtube.com/playlist?list=PL_TEST"))))
 
+;;; Summaries select by status: :hide and :show
+
+(defun vidiot-gt-test--status-lists ()
+  "Insert list A with one row per status (w i p l d f, a blank) and a summary heading."
+  (org-mode)
+  (insert "* A\n#+VIDIOT-GT_LIST: https://www.youtube.com/@a\n"
+          "| # | status | date | notes | type | duration | published | video | title |\n"
+          "|---+--------+------+-------+------+----------+-----------+-------+-------|\n")
+  (seq-do-indexed
+   (lambda (spec i)
+     (insert (format "| %d | %s |  |  | video | 10:00 | 2026-11-%02d | [[https://www.youtube.com/watch?v=%s][%s]] | %s |\n"
+                     i (car spec) (+ 10 i) (cadr spec) (cadr spec) (cadr spec))))
+   '(("w" "vw") ("I" "vi") ("p" "vp") ("l" "vl") ("d" "vd") ("f" "vf") ("" "vn")))
+  (insert "\n* S\n"))
+
+(ert-deftest vidiot-gt-test/summary-hide-by-status ()
+  "`:hide' leaves out the rows whose status is one of its codes, any case."
+  (vidiot-gt-test--with-summary-clock
+    (with-temp-buffer
+      (vidiot-gt-test--status-lists)
+      (insert "#+VIDIOT-GT_SUMMARY: :hide=\"wid\"\n")
+      (vidiot-gt-test--update-summary)
+      (should (equal (sort (mapcar #'car (vidiot-gt-test--summary-rows)) #'string<)
+                     '("vf" "vl" "vn" "vp"))))))
+
+(ert-deftest vidiot-gt-test/summary-show-by-status ()
+  "`:show' keeps only the rows whose status is one of its codes."
+  (vidiot-gt-test--with-summary-clock
+    (with-temp-buffer
+      (vidiot-gt-test--status-lists)
+      (insert "#+VIDIOT-GT_SUMMARY: :show=pl\n")
+      (vidiot-gt-test--update-summary)
+      (should (equal (sort (mapcar #'car (vidiot-gt-test--summary-rows)) #'string<)
+                     '("vl" "vp"))))))
+
+(ert-deftest vidiot-gt-test/summary-show-and-hide-is-an-error ()
+  "A summary takes `:show' or `:hide', not both."
+  (vidiot-gt-test--with-summary-clock
+    (with-temp-buffer
+      (vidiot-gt-test--status-lists)
+      (insert "#+VIDIOT-GT_SUMMARY: :show=pl :hide=w\n")
+      (let ((before (buffer-string)))
+        (should-error (vidiot-gt-test--update-summary) :type 'user-error)
+        (should (equal (buffer-string) before))))))
+
+(ert-deftest vidiot-gt-test/summary-newest-counts-after-the-status-filter ()
+  "`:newest' picks the newest among the rows the status filter keeps."
+  (vidiot-gt-test--with-summary-clock
+    (with-temp-buffer
+      (vidiot-gt-test--status-lists)
+      (insert "#+VIDIOT-GT_SUMMARY: :hide=\"wid\" :newest=2\n")
+      (vidiot-gt-test--update-summary)
+      ;; Newest first: vn (11-16), vf (11-15); vd (11-14) is hidden.
+      (should (equal (mapcar #'car (vidiot-gt-test--summary-rows)) '("vn" "vf"))))))
+
+(ert-deftest vidiot-gt-test/summary-status-codes-are-checked ()
+  "`:hide' and `:show' take status codes only."
+  (vidiot-gt-test--with-summary-clock
+    (should (equal (vidiot-gt--parse-summary-args ":hide=\"wid\" :show=pl")
+                   '(t ((hide . "wid") (show . "pl")))))
+    (dolist (bad '(":hide=xyz" ":show=\"w i\"" ":hide="))
+      (should (equal (car (vidiot-gt--parse-summary-args bad)) nil)))))
+
+(ert-deftest vidiot-gt-test/summary-marked-rows-are-never-hidden ()
+  "A row kept with a warning stays, even when its status is hidden."
+  (vidiot-gt-test--with-summary-clock
+    (with-temp-buffer
+      (org-mode)
+      (insert "* S\n#+VIDIOT-GT_SUMMARY: :hide=w\n"
+              "| source | keyword | status | date | notes | type | duration | published | video | title |\n"
+              "|--------+---------+--------+------+-------+------+----------+-----------+-------+-------|\n"
+              "| [[vidiot-gt:z9][Gone]] |  | w |  | keep | video | 10:00 | 2026-11-01 | "
+              "[[https://www.youtube.com/watch?v=z9][z9]] | zed |\n")
+      (vidiot-gt-test--update-summary)
+      (should (equal (mapcar #'car (vidiot-gt-test--summary-rows)) '("z9"))))))
+
+(ert-deftest vidiot-gt-test/lists-refuse-hide-and-show ()
+  "`:hide' and `:show' are for summaries; lists keep every row."
+  (should (equal (car (vidiot-gt--parse-directive-args "https://www.youtube.com/@x :hide=w")) nil)))
+
 ;;; Fixture: a real org file's playlist section
 
 (defconst vidiot-gt-test--fixture

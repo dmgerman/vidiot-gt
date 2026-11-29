@@ -382,7 +382,11 @@ the notes (`vidiot-gt--row-notes` returns status + notes,
 `vidiot-gt--with-notes` sets both).  A format may leave out %S, but
 `vidiot-gt--check-note-columns` (given the table's fields) refuses a
 table with a status in such a format.  vidiot-gt never removes rows by
-status; summaries may filter by it (emacs-6ct).
+status; summaries filter by it: `:hide` / `:show` (type `codes`,
+w i p l d f, stored lowercase) applied by `vidiot-gt--status-filter` (exclusive: both is a user-error in
+`vidiot-gt--summary-plan`)
+after the content filters and before `:newest`; warning-marked rows
+are added after and never filtered.
 
 ### Formats and questions
 

@@ -1226,13 +1226,17 @@ successful update.")
     ("match"      . regexp)
     ("reverse"    . boolean)
     ("type"       . vtype)
+    ("hide"       . codes)
+    ("show"       . codes)
     ("format"     . text)
     ("scope"      . scope)
     ("last-updated" . timestamp))
   "Parameters a summary directive accepts, as (NAME . TYPE).
 They are those of `vidiot-gt--param-specs' that select or order rows,
-plus `scope' (`buffer' or `subtree') and `last-updated', which
-vidiot-gt writes after each rebuild.")
+plus `scope' (`buffer' or `subtree'), `hide' and `show' (status
+codes, see `vidiot-gt--status-code': leave out, or keep only, the rows
+with those statuses) and `last-updated', which vidiot-gt writes after
+each rebuild.")
 
 (defun vidiot-gt--param-value-regexp (type)
   "Return the regexp matching the value of a parameter of TYPE.
@@ -1241,7 +1245,7 @@ a `regexp' parameter, which is captured in group 2."
   (pcase type
     ('integer "\\([0-9]+\\)")
     ('date "\\([0-9]\\{8\\}\\|[0-9]\\{4\\}-[0-9]\\{2\\}-[0-9]\\{2\\}\\|-[0-9]+d\\)")
-    ((or 'regexp 'text) "\\(?:\"\\([^\"]*\\)\"\\|\\([^\"[:space:]]+\\)\\)")
+    ((or 'regexp 'text 'codes) "\\(?:\"\\([^\"]*\\)\"\\|\\([^\"[:space:]]+\\)\\)")
     ('scope "\\([a-z]+\\)")
     ('boolean "\\(t\\|nil\\)")
     ('word "\\([^\"[:space:]]+\\)")
@@ -1301,6 +1305,9 @@ Return nil when RAW is not a valid value for TYPE."
     ('date (vidiot-gt--normalize-date raw))
     ((or 'text 'word 'channel) raw)
     ('vtype (car (member raw '("video" "stream"))))
+    ;; Status codes: one or more of w i p l d f, in any case.
+    ('codes (let ((codes (downcase raw)))
+              (and (string-match-p "\\`[wipldf]+\\'" codes) codes)))
     ;; The value stays a string: nil here would mean "invalid".
     ('boolean raw)
     ('scope (car (member (intern raw) '(buffer subtree))))
@@ -2416,6 +2423,8 @@ Signal `user-error' when the line holds anything else."
                     (mapconcat (lambda (spec) (format ":%s=..." (car spec)))
                                vidiot-gt--summary-param-specs " / ")))
       (vidiot-gt--table-fields t (cdr (assq 'format (cadr parsed))))
+      (when (and (assq 'show (cadr parsed)) (assq 'hide (cadr parsed)))
+        (user-error "%s: give :show or :hide, not both" vidiot-gt-summary-directive))
       (cadr parsed))))
 
 (defun vidiot-gt--summary-scope (params)
@@ -2579,6 +2588,24 @@ summary before anything is written."
   (sort (copy-sequence rows)
         (lambda (a b) (string< (vidiot-gt--row-date-key b) (vidiot-gt--row-date-key a)))))
 
+(defun vidiot-gt--status-filter (rows params)
+  "Filter ROWS by status, for a summary with PARAMS.
+`:show' keeps only the rows whose status is one of its codes;
+`:hide' leaves out those whose status is one of its codes.  A summary
+has one or the other (see `vidiot-gt--summary-plan').  A status with
+no code (blank, or other text) is never shown by `:show' and never
+hidden by `:hide'."
+  (let ((code (lambda (row)
+                (let ((status (downcase (string-trim (or (cdr (assoc 'status row)) "")))))
+                  (and (vidiot-gt--status-code status) status))))
+        (show (cdr (assq 'show params)))
+        (hide (cdr (assq 'hide params))))
+    (seq-filter (lambda (row)
+                  (let ((c (funcall code row)))
+                    (and (or (null show) (and c (seq-contains-p show (aref c 0))))
+                         (not (and hide c (seq-contains-p hide (aref c 0)))))))
+                rows)))
+
 (defun vidiot-gt--source-link (id label)
   "Return the first cell of a summary row for video ID from list LABEL."
   (format "[[vidiot-gt:%s][%s]]" id label))
@@ -2608,8 +2635,9 @@ in a list (`conflict', `orphan') are kept, marked."
                                   (cdr (assq 'match params))
                                   (cdr (assq 'type params))))
                                (vidiot-gt--newest-first (nreverse copies))))
+         (by-status (vidiot-gt--status-filter selected params))
          (newest (cdr (assq 'newest params)))
-         (chosen (if newest (seq-take selected newest) selected))
+         (chosen (if newest (seq-take by-status newest) by-status))
          (marked (mapcar (lambda (pair)
                            (let ((row (car pair)))
                              (vidiot-gt--with-source-cell

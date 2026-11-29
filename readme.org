@@ -473,6 +473,14 @@ table, without fetching anything:
 - A video in several lists appears once, from the first of them in
   the buffer.
 - A summary never reads another summary.
+- =:hide="wid"= leaves out the rows whose status is one of those codes
+  (here watched, ignored and dropped: what is left to watch);
+  =:show="pl"= keeps only those (in progress, later).  Both take
+  status codes (see /Status/), in any case; a summary has one or the
+  other, both is an error.  A blank status, or one with no code, is never shown by
+  =:show= nor hidden by =:hide=.  =:newest= counts the rows left.  A
+  row kept with a warning is never left out.  Lists take neither:
+  they keep every row.
 - Parameters: =:newest=, =:since= (including =-7d=), =:min-length=,
   =:match=, =:type= and =:reverse=t= (oldest first), as for lists, and
   =:scope=subtree= to read only the

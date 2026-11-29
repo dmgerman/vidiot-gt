@@ -572,6 +572,14 @@ table, without fetching anything:
    • A video in several lists appears once, from the first of them in
      the buffer.
    • A summary never reads another summary.
+   • ‘:hide’"wid"= leaves out the rows whose status is one of those
+     codes (here watched, ignored and dropped: what is left to watch);
+     ‘:show’"pl"= keeps only those (in progress, later).  Both take
+     status codes (see _Status_), in any case; a summary has one or the
+     other, both is an error.  A blank status, or one with no code, is
+     never shown by ‘:show’ nor hidden by ‘:hide’.  ‘:newest’ counts the
+     rows left.  A row kept with a warning is never left out.  Lists
+     take neither: they keep every row.
    • Parameters: ‘:newest’, ‘:since’ (including ‘-7d’), ‘:min-length’,
      ‘:match’, ‘:type’ and ‘:reverse=t’ (oldest first), as for lists,
      and ‘:scope=subtree’ to read only the lists in the subtree of the
@@ -1013,29 +1021,29 @@ Node: 2 Generate/Update Tables17220
 Node: 3 Add Manual Notes20263
 Node: 4 Update Behavior20881
 Node: 5 Summaries24201
-Node: Table Format26982
-Node: Status28715
-Node: Choosing the columns29769
-Node: Headings31382
-Node: Subtitle Files33019
-Node: Configuration34872
-Node: API Key35202
-Node: Max Results Per Request35357
-Node: Directive Prefix35576
-Node: Note Columns35979
-Node: Table Formats37133
-Node: Summary Directive37480
-Node: Background Updates37710
-Node: Scrape Margin38015
-Node: Authinfo Lookup Coordinates38398
-Node: Requirements38816
-Node: API Quota39031
-Node: Troubleshooting39583
-Node: ``YouTube API key not set''39807
-Node: ``YouTube API error ...''40048
-Node: Table not updating40449
-Node: Info manual40763
-Node: License41469
+Node: Table Format27536
+Node: Status29269
+Node: Choosing the columns30323
+Node: Headings31936
+Node: Subtitle Files33573
+Node: Configuration35426
+Node: API Key35756
+Node: Max Results Per Request35911
+Node: Directive Prefix36130
+Node: Note Columns36533
+Node: Table Formats37687
+Node: Summary Directive38034
+Node: Background Updates38264
+Node: Scrape Margin38569
+Node: Authinfo Lookup Coordinates38952
+Node: Requirements39370
+Node: API Quota39585
+Node: Troubleshooting40137
+Node: ``YouTube API key not set''40361
+Node: ``YouTube API error ...''40602
+Node: Table not updating41003
+Node: Info manual41317
+Node: License42023
 
 End Tag Table
 
