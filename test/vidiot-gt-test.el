@@ -3988,6 +3988,63 @@ the columns, is refused."
         (vidiot-gt-test--update-summary)
         (should (equal (vidiot-gt-test--header-cells 2) '("source" "notes" "video" "date")))))))
 
+;;; The API key from authinfo
+
+(defmacro vidiot-gt-test--with-authinfo (entries &rest body)
+  "Run BODY with `auth-source-search' answering from ENTRIES.
+ENTRIES are plists (:host :user :secret); the search's arguments are
+recorded in `searched'."
+  (declare (indent 1))
+  `(let ((searched nil))
+     (cl-letf (((symbol-function 'auth-source-search)
+                (lambda (&rest spec)
+                  (setq searched spec)
+                  (seq-take
+                   (seq-filter (lambda (e)
+                                 (and (equal (plist-get e :host) (plist-get spec :host))
+                                      (or (not (plist-member spec :user))
+                                          (equal (plist-get e :user) (plist-get spec :user)))))
+                               ,entries)
+                   1))))
+       ,@body)))
+
+(ert-deftest vidiot-gt-test/api-key-any-login-by-default ()
+  "By default the key is found under machine youtube.com, whatever the login."
+  (let ((vidiot-gt-api-key nil))
+    (vidiot-gt-test--with-authinfo '((:host "youtube.com" :user "someone" :secret "KEY1"))
+      (should (equal (default-value 'vidiot-gt-user-name) nil))
+      (should (equal (vidiot-gt--get-api-key) "KEY1"))
+      (should-not (plist-member searched :user)))))
+
+(ert-deftest vidiot-gt-test/api-key-login-narrows-the-search ()
+  "A set `vidiot-gt-user-name' only finds that login's key."
+  (let ((vidiot-gt-api-key nil)
+        (vidiot-gt-user-name "dmg"))
+    (vidiot-gt-test--with-authinfo '((:host "youtube.com" :user "someone" :secret "KEY1")
+                                     (:host "youtube.com" :user "dmg" :secret "KEY2"))
+      (should (equal (vidiot-gt--get-api-key) "KEY2"))
+      (should (equal (plist-get searched :user) "dmg")))))
+
+(ert-deftest vidiot-gt-test/check-api-key-says-where-without-the-key ()
+  "`vidiot-gt-check-api-key' says where the key comes from, never the key."
+  (let ((messages nil))
+    (cl-letf (((symbol-function 'message)
+               (lambda (fmt &rest args) (push (apply #'format fmt args) messages))))
+      (let ((vidiot-gt-api-key nil))
+        (vidiot-gt-test--with-authinfo '((:host "youtube.com" :user "dmg" :secret "SECRET-1"))
+          (vidiot-gt-check-api-key)))
+      (let ((vidiot-gt-api-key "SECRET-2"))
+        (vidiot-gt-test--with-authinfo nil
+          (vidiot-gt-check-api-key)))
+      (let ((vidiot-gt-api-key nil))
+        (vidiot-gt-test--with-authinfo nil
+          (vidiot-gt-check-api-key))))
+    (setq messages (nreverse messages))
+    (should (string-match-p "authinfo" (nth 0 messages)))
+    (should (string-match-p "vidiot-gt-api-key" (nth 1 messages)))
+    (should (string-match-p "not found" (nth 2 messages)))
+    (should-not (seq-some (lambda (m) (string-match-p "SECRET" m)) messages))))
+
 ;;; Fixture: a real org file's playlist section
 
 (defconst vidiot-gt-test--fixture

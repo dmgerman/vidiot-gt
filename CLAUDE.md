@@ -447,6 +447,7 @@ since columns can move when a headerless table gains its header.
 - `vidiot-gt-update-at-point` - Update only the directive at point (interactive)
 - `vidiot-gt-ctrl-c-ctrl-c` - For `org-ctrl-c-ctrl-c-hook`: on a directive line, update it and claim C-c C-c; elsewhere return nil
 - `vidiot-gt-cancel` - Cancel the background updates of the buffer
+- `vidiot-gt-check-api-key` - Say where the API key comes from, without showing it
 - `vidiot-gt-jump-to-source` - From a summary row to the video's row in its list
 - `vidiot-gt-strip-vtt-tags` - Remove WebVTT markup tags from region or buffer (interactive)
 - `vidiot-gt-dedup-vtt-lines` - Remove the caption lines YouTube automatic captions repeat from cue to cue (interactive)
@@ -455,7 +456,7 @@ since columns can move when a headerless table gains its header.
 
 | Function | Purpose |
 |----------|---------|
-| `vidiot-gt--get-api-key` | Get API key from authinfo or custom var |
+| `vidiot-gt--get-api-key` | Get API key from authinfo (`--authinfo-api-key`: machine `vidiot-gt-host-key`, any login unless `vidiot-gt-user-name`) or custom var |
 | `vidiot-gt--extract-playlist-id` | Extract playlist ID from URL |
 | `vidiot-gt--extract-channel-handle` | Extract @handle from channel URL |
 | `vidiot-gt--fetch-uploads-playlist-id` | Get uploads playlist ID for a channel |
@@ -514,7 +515,7 @@ since columns can move when a headerless table gains its header.
 
 ;; Authinfo host/user for key lookup
 (setq vidiot-gt-host-key "youtube.com")
-(setq vidiot-gt-user-name "dmg")
+(setq vidiot-gt-user-name nil)   ; any login
 
 ;; Org-mode directive (default: "#+VIDIOT-GT_LIST")
 (setq vidiot-gt-directive "#+VIDIOT-GT_LIST")

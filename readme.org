@@ -93,13 +93,26 @@ Two options for providing the API key:
 
 *Option A: Using authinfo (recommended for security)*
 
-Add to your =~/.authinfo.gpg= file:
+Emacs keeps passwords in authinfo files, read by =auth-source=.  Add
+one line for the key, with any login, to your authinfo file:
 
 #+begin_example
-machine youtube.com login dmg password YOUR-API-KEY-HERE
+machine youtube.com login me password YOUR-API-KEY-HERE
 #+end_example
 
-The module reads the key from authinfo when needed.
+- Use =~/.authinfo.gpg=, which Emacs encrypts with GnuPG when it saves
+  it, rather than the plain-text =~/.authinfo=.  The files Emacs reads
+  are listed in =auth-sources=.
+- =machine= must be =vidiot-gt-host-key= (=youtube.com=).  The login
+  can be anything: vidiot-gt takes the first entry for that machine.
+  If you have several, set =vidiot-gt-user-name= to the login to use.
+- Emacs remembers what it read.  After editing the file, run
+  =M-x auth-source-forget-all-cached=.
+- =M-x vidiot-gt-check-api-key= says where the key was found (authinfo
+  or the variable below), without showing it.
+
+The key is read from authinfo each time it is needed, so it never
+sits in your configuration.
 
 *Option B: Using Emacs customization*
 
@@ -754,12 +767,13 @@ occasional extra page.
 
 ** Authinfo Lookup Coordinates
 
-Host and login used to look up the API key in authinfo.  Change these
-if your =~/.authinfo.gpg= entry uses a different machine or user name.
+The machine, and optionally the login, of the authinfo entry that
+holds the API key.  With no login (the default) any entry for the
+machine will do.
 
 #+begin_src elisp
 (setq vidiot-gt-host-key "youtube.com")  ; Default
-(setq vidiot-gt-user-name "dmg")         ; Default
+(setq vidiot-gt-user-name nil)           ; Default: any login
 #+end_src
 
 * Requirements
@@ -785,7 +799,11 @@ channels, prefer =:newest= or =:since=, which stop fetching early; see
 
 ** "YouTube API key not set"
 
-Set your API key using =M-x customize-variable vidiot-gt-api-key=.
+Run =M-x vidiot-gt-check-api-key=: it says what it looked for.  Then
+either add the authinfo line (see /Configure API Key/) and run
+=M-x auth-source-forget-all-cached=, or set the key with
+=M-x customize-variable vidiot-gt-api-key=.  If you set
+=vidiot-gt-user-name=, the authinfo line's login must match it.
 
 ** "YouTube API error: ..."
 

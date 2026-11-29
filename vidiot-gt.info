@@ -184,11 +184,24 @@ Two options for providing the API key:
 
    *Option A: Using authinfo (recommended for security)*
 
-   Add to your ‘~/.authinfo.gpg’ file:
+   Emacs keeps passwords in authinfo files, read by ‘auth-source’.  Add
+one line for the key, with any login, to your authinfo file:
 
-     machine youtube.com login dmg password YOUR-API-KEY-HERE
+     machine youtube.com login me password YOUR-API-KEY-HERE
 
-   The module reads the key from authinfo when needed.
+   • Use ‘~/.authinfo.gpg’, which Emacs encrypts with GnuPG when it
+     saves it, rather than the plain-text ‘~/.authinfo’.  The files
+     Emacs reads are listed in ‘auth-sources’.
+   • ‘machine’ must be ‘vidiot-gt-host-key’ (‘youtube.com’).  The login
+     can be anything: vidiot-gt takes the first entry for that machine.
+     If you have several, set ‘vidiot-gt-user-name’ to the login to use.
+   • Emacs remembers what it read.  After editing the file, run ‘M-x
+     auth-source-forget-all-cached’.
+   • ‘M-x vidiot-gt-check-api-key’ says where the key was found
+     (authinfo or the variable below), without showing it.
+
+   The key is read from authinfo each time it is needed, so it never
+sits in your configuration.
 
    *Option B: Using Emacs customization*
 
@@ -902,11 +915,12 @@ File: vidiot-gt.info,  Node: Authinfo Lookup Coordinates,  Prev: Scrape Margin, 
 Authinfo Lookup Coordinates
 ===========================
 
-Host and login used to look up the API key in authinfo.  Change these if
-your ‘~/.authinfo.gpg’ entry uses a different machine or user name.
+The machine, and optionally the login, of the authinfo entry that holds
+the API key.  With no login (the default) any entry for the machine will
+do.
 
      (setq vidiot-gt-host-key "youtube.com")  ; Default
-     (setq vidiot-gt-user-name "dmg")         ; Default
+     (setq vidiot-gt-user-name nil)           ; Default: any login
 
 
 File: vidiot-gt.info,  Node: Requirements,  Next: API Quota,  Prev: Configuration,  Up: Top
@@ -953,7 +967,11 @@ File: vidiot-gt.info,  Node: ``YouTube API key not set'',  Next: ``YouTube API e
 "YouTube API key not set"
 =========================
 
-Set your API key using ‘M-x customize-variable vidiot-gt-api-key’.
+Run ‘M-x vidiot-gt-check-api-key’: it says what it looked for.  Then
+either add the authinfo line (see _Configure API Key_) and run ‘M-x
+auth-source-forget-all-cached’, or set the key with ‘M-x
+customize-variable vidiot-gt-api-key’.  If you set
+‘vidiot-gt-user-name’, the authinfo line's login must match it.
 
 
 File: vidiot-gt.info,  Node: ``YouTube API error ...'',  Next: Table not updating,  Prev: ``YouTube API key not set'',  Up: Troubleshooting
@@ -1021,35 +1039,35 @@ Node: Installation6528
 Node: 1 Get a YouTube API Key6798
 Node: 2 Install the Package7175
 Node: 3 Configure API Key7461
-Node: Usage8078
-Node: 1 Add Playlist References8416
-Node: 2 Generate/Update Tables17220
-Node: 3 Add Manual Notes20263
-Node: 4 Update Behavior20881
-Node: 5 Summaries24201
-Node: Table Format27536
-Node: Status29269
-Node: Choosing the columns30323
-Node: Headings32292
-Node: Subtitle Files33929
-Node: Configuration35782
-Node: API Key36112
-Node: Max Results Per Request36267
-Node: Directive Prefix36486
-Node: Note Columns36889
-Node: Table Formats38043
-Node: Summary Directive38390
-Node: Background Updates38620
-Node: Scrape Margin38925
-Node: Authinfo Lookup Coordinates39308
-Node: Requirements39726
-Node: API Quota39941
-Node: Troubleshooting40493
-Node: ``YouTube API key not set''40717
-Node: ``YouTube API error ...''40958
-Node: Table not updating41359
-Node: Info manual41673
-Node: License42379
+Node: Usage8887
+Node: 1 Add Playlist References9225
+Node: 2 Generate/Update Tables18029
+Node: 3 Add Manual Notes21072
+Node: 4 Update Behavior21690
+Node: 5 Summaries25010
+Node: Table Format28345
+Node: Status30078
+Node: Choosing the columns31132
+Node: Headings33101
+Node: Subtitle Files34738
+Node: Configuration36591
+Node: API Key36921
+Node: Max Results Per Request37076
+Node: Directive Prefix37295
+Node: Note Columns37698
+Node: Table Formats38852
+Node: Summary Directive39199
+Node: Background Updates39429
+Node: Scrape Margin39734
+Node: Authinfo Lookup Coordinates40117
+Node: Requirements40550
+Node: API Quota40765
+Node: Troubleshooting41317
+Node: ``YouTube API key not set''41541
+Node: ``YouTube API error ...''42036
+Node: Table not updating42437
+Node: Info manual42751
+Node: License43457
 
 End Tag Table
 

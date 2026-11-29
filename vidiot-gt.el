@@ -88,9 +88,10 @@ Get one from https://console.developers.google.com/"
   :type 'string
   :group 'vidiot-gt)
 
-(defcustom vidiot-gt-user-name "dmg"
-  "User name used to find the YouTube API key in the authinfo file."
-  :type 'string
+(defcustom vidiot-gt-user-name nil
+  "Login used to find the YouTube API key in the authinfo file.
+nil means any login on the machine `vidiot-gt-host-key'."
+  :type '(choice (const :tag "Any login" nil) string)
   :group 'vidiot-gt)
 
 (defcustom vidiot-gt-directive "#+VIDIOT-GT_LIST"
@@ -170,19 +171,45 @@ which allows for videos the API reports some time after their upload."
 
 ;;; Authentication
 
+(defun vidiot-gt--authinfo-api-key ()
+  "Return the API key in authinfo, or nil.
+The entry is the one for machine `vidiot-gt-host-key' and, when
+`vidiot-gt-user-name' is set, that login."
+  (when-let* ((auth (car (apply #'auth-source-search
+                                :host vidiot-gt-host-key
+                                :require '(:secret)
+                                :max 1
+                                (when vidiot-gt-user-name
+                                  (list :user vidiot-gt-user-name)))))
+              (secret (plist-get auth :secret)))
+    (if (functionp secret)
+        (funcall secret)
+      secret)))
+
 (defun vidiot-gt--get-api-key ()
   "Get YouTube API key from authinfo or custom variable.
-Checks auth-source first (machine: youtube.com, login: <username>),
-then falls back to `vidiot-gt-api-key'."
-  (or (when-let* ((auth (car (auth-source-search :host vidiot-gt-host-key
-                                                 :user vidiot-gt-user-name
-                                                   :require '(:secret)
-                                                   :max 1)))
-                  (secret (plist-get auth :secret)))
-        (if (functionp secret)
-            (funcall secret)
-          secret))
+Checks auth-source first (see `vidiot-gt--authinfo-api-key'), then
+falls back to `vidiot-gt-api-key'."
+  (or (vidiot-gt--authinfo-api-key)
       vidiot-gt-api-key))
+
+;;;###autoload
+(defun vidiot-gt-check-api-key ()
+  "Show where the YouTube API key comes from, but not the key.
+Authinfo is searched first.  After editing the authinfo file, run
+\[auth-source-forget-all-cached] so the new entry is read."
+  (interactive)
+  (cond
+   ((vidiot-gt--authinfo-api-key)
+    (message "vidiot-gt: API key found in authinfo (machine %s%s)"
+             vidiot-gt-host-key
+             (if vidiot-gt-user-name (format ", login %s" vidiot-gt-user-name) "")))
+   (vidiot-gt-api-key
+    (message "vidiot-gt: API key found in vidiot-gt-api-key"))
+   (t
+    (message "vidiot-gt: API key not found: no authinfo entry for machine %s%s, and vidiot-gt-api-key is not set"
+             vidiot-gt-host-key
+             (if vidiot-gt-user-name (format " login %s" vidiot-gt-user-name) "")))))
 
 ;;; Data Structures
 
