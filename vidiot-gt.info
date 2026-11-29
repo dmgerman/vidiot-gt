@@ -689,6 +689,12 @@ Code   Column                           Code   Column
 
      #+VIDIOT-GT_LIST: https://www.youtube.com/@CBCNews/videos :format="%T %# %n %d %v"
 
+   ‘%n’ writes all your columns together.  To place them apart, use
+‘%n1’, ‘%n2’, ... for the first, second, ... of
+‘vidiot-gt-user-column-names’, for example ‘"%# %S %n1 %t %l %d %v %T
+%n2"’ puts the notes last.  A format uses ‘%n’ or the ‘%nK’ codes, not
+both, and with ‘%nK’ every one of your columns must appear, once.
+
    A field the table does not have (‘%k’ in a list) is an empty column.
 A format must keep ‘%v’, ‘%n’ (unless ‘vidiot-gt-user-column-names’ is
 nil) and, in lists, ‘%#’; otherwise it is refused, since those hold the
@@ -1024,26 +1030,26 @@ Node: 5 Summaries24201
 Node: Table Format27536
 Node: Status29269
 Node: Choosing the columns30323
-Node: Headings31936
-Node: Subtitle Files33573
-Node: Configuration35426
-Node: API Key35756
-Node: Max Results Per Request35911
-Node: Directive Prefix36130
-Node: Note Columns36533
-Node: Table Formats37687
-Node: Summary Directive38034
-Node: Background Updates38264
-Node: Scrape Margin38569
-Node: Authinfo Lookup Coordinates38952
-Node: Requirements39370
-Node: API Quota39585
-Node: Troubleshooting40137
-Node: ``YouTube API key not set''40361
-Node: ``YouTube API error ...''40602
-Node: Table not updating41003
-Node: Info manual41317
-Node: License42023
+Node: Headings32292
+Node: Subtitle Files33929
+Node: Configuration35782
+Node: API Key36112
+Node: Max Results Per Request36267
+Node: Directive Prefix36486
+Node: Note Columns36889
+Node: Table Formats38043
+Node: Summary Directive38390
+Node: Background Updates38620
+Node: Scrape Margin38925
+Node: Authinfo Lookup Coordinates39308
+Node: Requirements39726
+Node: API Quota39941
+Node: Troubleshooting40493
+Node: ``YouTube API key not set''40717
+Node: ``YouTube API error ...''40958
+Node: Table not updating41359
+Node: Info manual41673
+Node: License42379
 
 End Tag Table
 

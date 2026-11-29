@@ -394,7 +394,10 @@ are added after and never filtered.
 directive's `:format`) are field codes (`vidiot-gt--format-codes`),
 parsed by `vidiot-gt--parse-format` and checked by
 `vidiot-gt--format-fields` (needs %v, %n unless no note columns, %# in
-lists).  `vidiot-gt--row-to-string` writes a row's cells by fields;
+lists).  `%nK` parses to `(note . K)`, the K-th user column; a format
+has %n or %nK codes, not both, and with %nK every user column exactly
+once.  Notes are read by name (`vidiot-gt--notes-by-name`), in the
+order of `vidiot-gt-user-column-names`, whatever the table's order.  `vidiot-gt--row-to-string` writes a row's cells by fields;
 missing fields are empty.  Reading never uses the format except to
 interpret headings that do not match.
 

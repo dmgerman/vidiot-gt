@@ -3936,6 +3936,58 @@ a different one there keeps the summary row, marked."
   "`:hide' and `:show' are for summaries; lists keep every row."
   (should (equal (car (vidiot-gt--parse-directive-args "https://www.youtube.com/@x :hide=w")) nil)))
 
+;;; User columns placed one by one: %n1 %n2
+
+(ert-deftest vidiot-gt-test/parse-format-user-columns-one-by-one ()
+  "`%nK' names the K-th user column."
+  (should (equal (vidiot-gt--parse-format "%# %n2 %v %n1 %T")
+                 '(index (note . 2) video (note . 1) title)))
+  (should (equal (vidiot-gt--parse-format "%# %n12 %v") '(index (note . 12) video))))
+
+(ert-deftest vidiot-gt-test/user-columns-placed-apart ()
+  "Columns placed apart are written where the format puts them, and read
+back into the right note."
+  (let ((vidiot-gt-list-format "%# %n2 %S %v %n1 %T"))
+    (vidiot-gt-test--with-live nil
+      (with-temp-buffer
+        (org-mode)
+        (insert "#+VIDIOT-GT_LIST: https://www.youtube.com/@x :channel-id=UCx\n")
+        (goto-char (point-min))
+        (vidiot-gt-update-at-point)
+        (should (equal (vidiot-gt-test--header-cells)
+                       '("#" "notes" "status" "video" "date" "title")))
+        ;; Write a date and a note into v3's row, then update again.
+        (goto-char (point-min))
+        (re-search-forward "^| 2 |")
+        (let ((cells (vidiot-gt--line-cells)))
+          (goto-char (nth 1 (nth 1 cells)))   ; the notes cell
+          (insert "fun")
+          (goto-char (nth 1 (nth 4 (vidiot-gt--line-cells)))) ; the date cell
+          (insert "2026-11-29"))
+        (vidiot-gt-update-at-point)
+        (should (equal (cdr (assoc 'notes (seq-find (lambda (r) (equal (cdr (assoc 'video-id r)) "v3"))
+                                                    (vidiot-gt-test--parsed-rows))))
+                       '("2026-11-29" "fun")))))))
+
+(ert-deftest vidiot-gt-test/user-columns-one-by-one-must-all-be-there ()
+  "With %nK every user column appears once; mixing %n with %nK, or a K beyond
+the columns, is refused."
+  (dolist (bad '("%# %n1 %v %T"            ; notes missing
+                 "%# %n %n1 %v %T"          ; mixed
+                 "%# %n1 %n2 %n3 %v %T"     ; K beyond the two columns
+                 "%# %n1 %n1 %n2 %v %T"))   ; twice
+    (should-error (vidiot-gt--format-fields bad nil) :type 'user-error)))
+
+(ert-deftest vidiot-gt-test/summary-user-columns-one-by-one ()
+  "Summaries place user columns one by one too."
+  (vidiot-gt-test--with-summary-clock
+    (let ((vidiot-gt-summary-format "%s %n2 %v %n1"))
+      (with-temp-buffer
+        (vidiot-gt-test--two-lists)
+        (insert "* S\n#+VIDIOT-GT_SUMMARY: :newest=1\n")
+        (vidiot-gt-test--update-summary)
+        (should (equal (vidiot-gt-test--header-cells 2) '("source" "notes" "video" "date")))))))
+
 ;;; Fixture: a real org file's playlist section
 
 (defconst vidiot-gt-test--fixture

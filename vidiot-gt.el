@@ -768,13 +768,18 @@ That is one of its own columns, or one of `vidiot-gt-user-column-names'."
 
 (defun vidiot-gt--parse-format (format)
   "Return the fields FORMAT names, in order.
+A field is a symbol, or (note . K) for %nK, the K-th user column.
 Signal `user-error' for a code that is not a field, or a field named
 twice."
   (let ((fields (mapcar (lambda (code)
-                          (or (cdr (assoc code vidiot-gt--format-codes))
-                              (user-error "vidiot-gt: Format %S: %s is not a field (%s)"
+                          (cond
+                           ((assoc code vidiot-gt--format-codes)
+                            (cdr (assoc code vidiot-gt--format-codes)))
+                           ((string-match "\\`%n\\([0-9]+\\)\\'" code)
+                            (cons 'note (string-to-number (match-string 1 code))))
+                           (t (user-error "vidiot-gt: Format %S: %s is not a field (%s %%n1 %%n2 ...)"
                                           format code
-                                          (mapconcat #'car vidiot-gt--format-codes " "))))
+                                          (mapconcat #'car vidiot-gt--format-codes " ")))))
                         (split-string format "[[:space:]]+" t))))
     (when (/= (length fields) (length (delete-dups (copy-sequence fields))))
       (user-error "vidiot-gt: Format %S names a field twice" format))
@@ -783,11 +788,26 @@ twice."
 (defun vidiot-gt--format-fields (format summary)
   "Return the fields of FORMAT for a summary when SUMMARY, else a list.
 Signal `user-error' when FORMAT leaves out a field that would lose
-data: the video link (%v), the notes (%n, unless there are no note
-columns), or a list's index (%#)."
-  (let ((fields (vidiot-gt--parse-format format)))
+data: the video link (%v), the notes (%n, or every %nK, unless there
+are no note columns), or a list's index (%#).  Also when it mixes %n
+with %nK, or names a user column that does not exist."
+  (let* ((fields (vidiot-gt--parse-format format))
+         (count (vidiot-gt--user-column-count))
+         (placed (mapcar #'cdr (seq-filter #'consp fields))))
+    (when placed
+      (when (memq 'notes fields)
+        (user-error "vidiot-gt: Format %S has both %%n and %%nK; use one or the other" format))
+      (let ((beyond (seq-remove (lambda (k) (<= 1 k count)) placed))
+            (missing (seq-remove (lambda (k) (memq k placed))
+                                 (number-sequence 1 count))))
+        (when beyond
+          (user-error "vidiot-gt: Format %S has %s, but there are %d user columns"
+                      format (mapconcat (lambda (k) (format "%%n%d" k)) beyond " ") count))
+        (when missing
+          (user-error "vidiot-gt: Format %S leaves out %s, whose notes would be lost"
+                      format (mapconcat (lambda (k) (format "%%n%d" k)) missing " ")))))
     (dolist (need (append '(video)
-                          (when (> (vidiot-gt--user-column-count) 0) '(notes))
+                          (when (and (> count 0) (null placed)) '(notes))
                           (unless summary '(index))))
       (unless (memq need fields)
         (user-error "vidiot-gt: Format %S leaves out %s, which the table needs"
@@ -805,6 +825,7 @@ columns), or a list's index (%#)."
   (pcase field
     ('index '("#")) ('source '("source")) ('keyword '("keyword")) ('status '("status"))
     ('notes (copy-sequence vidiot-gt-user-column-names))
+    (`(note . ,k) (list (nth (1- k) vidiot-gt-user-column-names)))
     ('type '("type")) ('duration '("duration")) ('date '("published"))
     ('video '("video")) ('title '("title"))))
 
@@ -821,6 +842,19 @@ FORMAT, by default the option for that kind of table, sets them."
   "Return non-nil when LINE is a table separator, such as |---+---|."
   (string-match-p "\\`[[:space:]]*|-" line))
 
+(defun vidiot-gt--notes-by-name (pairs)
+  "Return the notes in PAIRS, (HEADING . CELL), in the order of the user columns.
+Each user column's note is the cell under its name, wherever the
+format put it; a name used twice in `vidiot-gt-user-column-names' takes
+its cells in table order."
+  (let ((names vidiot-gt-user-column-names))
+    (seq-map-indexed
+     (lambda (name i)
+       (let ((earlier (seq-count (lambda (n) (equal n name)) (seq-take names i))))
+         (or (cdr (nth earlier (seq-filter (lambda (p) (equal (car p) name)) pairs)))
+             "")))
+     names)))
+
 (defun vidiot-gt--row-from-header (header cells &optional summary)
   "Return the row alist whose CELLS are under the column names HEADER.
 In a SUMMARY row the first cell is the source; in a list row, the index."
@@ -830,8 +864,7 @@ In a SUMMARY row the first cell is the source; in a list row, the index."
          (get (lambda (name) (cdr (assoc name pairs)))))
     (vidiot-gt--make-row (funcall get (if summary "source" "#"))
                          (when summary (or (funcall get "keyword") ""))
-                         (mapcar #'cdr (seq-filter (lambda (p) (member (car p) vidiot-gt-user-column-names))
-                                                   pairs))
+                         (vidiot-gt--notes-by-name pairs)
                          (funcall get "type")
                          (funcall get "duration")
                          (funcall get "published")
@@ -1048,6 +1081,7 @@ the notes are padded to the number of user columns."
                          ('keyword (list (funcall get 'keyword)))
                          ('status (list (funcall get 'status)))
                          ('notes (copy-sequence (vidiot-gt--pad-notes (funcall get 'notes))))
+                         (`(note . ,k) (list (nth (1- k) (vidiot-gt--pad-notes (funcall get 'notes)))))
                          ('type (list (funcall get 'type)))
                          ('duration (list (funcall get 'duration)))
                          ('date (list (funcall get 'published)))

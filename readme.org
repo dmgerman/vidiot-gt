@@ -578,6 +578,13 @@ A directive's =:format= sets one table's columns:
 ,#+VIDIOT-GT_LIST: https://www.youtube.com/@CBCNews/videos :format="%T %# %n %d %v"
 #+end_src
 
+=%n= writes all your columns together.  To place them apart, use
+=%n1=, =%n2=, ... for the first, second, ... of
+=vidiot-gt-user-column-names=, for example
+="%# %S %n1 %t %l %d %v %T %n2"= puts the notes last.  A format uses
+=%n= or the =%nK= codes, not both, and with =%nK= every one of your
+columns must appear, once.
+
 A field the table does not have (=%k= in a list) is an empty column.
 A format must keep =%v=, =%n= (unless =vidiot-gt-user-column-names= is nil)
 and, in lists, =%#=; otherwise it is refused, since those hold the
