@@ -2601,7 +2601,80 @@ the newest."
                    '(t ((reverse . "t")))))
     (should (equal (car (vidiot-gt--parse-summary-args ":reverse=maybe")) nil))))
 
-;;; Number of note columns: `vidiot-gt-user-columns'
+;;; Number of note columns: `vidiot-gt-user-column-names'
+
+(defun vidiot-gt-test--names (n)
+  "Return N user column names: date, notes, extra."
+  (seq-take '("date" "notes" "extra") n))
+
+(ert-deftest vidiot-gt-test/user-columns-are-named ()
+  "The note columns are headed by `vidiot-gt-user-column-names', in order."
+  (vidiot-gt-test--with-live nil
+    (with-temp-buffer
+      (org-mode)
+      (insert "#+VIDIOT-GT_LIST: https://www.youtube.com/@x :channel-id=UCx\n")
+      (goto-char (point-min))
+      (vidiot-gt-update-at-point)
+      (should (equal (vidiot-gt-test--header-cells)
+                     '("#" "date" "notes" "type" "duration" "published" "video" "title")))))
+  (let ((vidiot-gt-user-column-names '("seen" "stars" "why")))
+    (vidiot-gt-test--with-live nil
+      (with-temp-buffer
+        (org-mode)
+        (insert "#+VIDIOT-GT_LIST: https://www.youtube.com/@x :channel-id=UCx\n"
+                "| # | seen | stars | why | type | duration | published | video | title |\n"
+                "|---+------+-------+-----+------+----------+------+-------+-------|\n"
+                "| 1 | y | 4 | fun | video | 10:00 | 2026-11-26 | "
+                "[[https://www.youtube.com/watch?v=v2][v2]] | two |\n")
+        (goto-char (point-min))
+        (vidiot-gt-update-at-point)
+        (should (equal (cdr (assoc 'notes (seq-find (lambda (r) (equal (cdr (assoc 'video-id r)) "v2"))
+                                                    (vidiot-gt-test--parsed-rows))))
+                       '("y" "4" "fun")))))))
+
+(ert-deftest vidiot-gt-test/old-note-headings-ask-like-renamed-ones ()
+  "`note' is no longer a heading name: a table with it asks, like any renamed
+heading, and keeps its headings."
+  (vidiot-gt-test--with-live nil
+    (vidiot-gt-test--answering t
+      (with-temp-buffer
+        (org-mode)
+        (insert "#+VIDIOT-GT_LIST: https://www.youtube.com/@x :channel-id=UCx\n"
+                "| # | note | note | type | duration | published | video | title |\n"
+                "|---+------+------+------+----------+------+-------+-------|\n"
+                "| 1 | seen |  | video | 10:00 | 2026-11-26 | "
+                "[[https://www.youtube.com/watch?v=v2][v2]] | two |\n")
+        (goto-char (point-min))
+        (vidiot-gt-update-at-point)
+        (should (= asked 1))
+        (should (equal (vidiot-gt-test--header-cells)
+                       '("#" "note" "note" "type" "duration" "published" "video" "title")))))))
+
+(ert-deftest vidiot-gt-test/user-column-heading-twice-is-an-error ()
+  "A user column's name in more columns than the option has it is an error."
+  (vidiot-gt-test--with-live nil
+    (with-temp-buffer
+      (org-mode)
+      (insert "#+VIDIOT-GT_LIST: https://www.youtube.com/@x :channel-id=UCx\n"
+              "| # | date | rating | type | duration | published | video | title |\n"
+              "|---+--------+--------+------+----------+------+-------+-------|\n"
+              "| 1 |  |  | video | 10:00 | 2026-11-26 | "
+              "[[https://www.youtube.com/watch?v=v2][v2]] | two |\n")
+      (goto-char (point-min))
+      (should-error (vidiot-gt-update-at-point) :type 'user-error))))
+
+(ert-deftest vidiot-gt-test/user-column-name-may-not-clash ()
+  "A user column may not take the name of one of vidiot-gt's own columns."
+  (let ((vidiot-gt-user-column-names '("published" "notes")))
+    (cl-letf (((symbol-function 'vidiot-gt--fetch-all-videos)
+               (lambda (_id &rest _) (error "should not have been called"))))
+      (vidiot-gt-test--directive-should-error
+       "https://www.youtube.com/playlist?list=PL_TEST"))))
+
+(ert-deftest vidiot-gt-test/the-count-option-is-gone ()
+  "The list of names replaces the number of note columns."
+  (should-not (boundp 'vidiot-gt-user-columns))
+  (should (equal (default-value 'vidiot-gt-user-column-names) '("date" "notes"))))
 
 (defun vidiot-gt-test--first-row-cells ()
   "Return the trimmed cells of the first table row with a video link.
@@ -2629,7 +2702,7 @@ however many there are."
 
 (ert-deftest vidiot-gt-test/user-columns-zero ()
   "With no note columns, rows have five cells and none is ever annotated."
-  (let ((vidiot-gt-user-columns 0))
+  (let ((vidiot-gt-user-column-names (vidiot-gt-test--names 0)))
     (should (equal (length (split-string (vidiot-gt--row-to-string
                                           (vidiot-gt--video-to-row
                                            0 '((id . "a") (title . "T") (duration . "PT1M")
@@ -2659,7 +2732,7 @@ however many there are."
 
 (ert-deftest vidiot-gt-test/user-columns-more-adds-empty-columns ()
   "Raising the number adds empty note columns and keeps the notes there."
-  (let ((vidiot-gt-user-columns 3))
+  (let ((vidiot-gt-user-column-names (vidiot-gt-test--names 3)))
     (should (equal (vidiot-gt-test--first-row-cells-after
                     (vidiot-gt-test--fake-videos '(("v1" "2026-11-01" "one")))
                     (concat (vidiot-gt-test--row-line "0" "seen" "v1" "one") "\n"))
@@ -2668,7 +2741,7 @@ however many there are."
 
 (ert-deftest vidiot-gt-test/user-columns-third-note-annotates ()
   "A note in any note column keeps a row that left the fetch."
-  (let ((vidiot-gt-user-columns 3))
+  (let ((vidiot-gt-user-column-names (vidiot-gt-test--names 3)))
     (should (equal (vidiot-gt-test--ids-after-update-seeded
                     "https://www.youtube.com/playlist?list=PL_TEST"
                     (vidiot-gt-test--fake-videos '(("v1" "2026-11-01" "one")))
@@ -2690,7 +2763,7 @@ however many there are."
 
 (ert-deftest vidiot-gt-test/user-columns-fewer-refuses-the-table ()
   "A table with more note columns than the option is not updated, nor fetched."
-  (let ((vidiot-gt-user-columns 1))
+  (let ((vidiot-gt-user-column-names (vidiot-gt-test--names 1)))
     (cl-letf (((symbol-function 'vidiot-gt--fetch-all-videos)
                (lambda (_id &rest _) (error "should not have been called"))))
       (with-temp-buffer
@@ -2700,13 +2773,13 @@ however many there are."
           (insert before)
           (goto-char (point-min))
           (let ((err (should-error (vidiot-gt-update-at-point) :type 'user-error)))
-            (should (string-match-p "2 note columns.*vidiot-gt-user-columns is 1"
+            (should (string-match-p "2 note columns.*vidiot-gt-user-column-names has 1"
                                     (error-message-string err))))
           (should (equal (buffer-string) before)))))))
 
 (ert-deftest vidiot-gt-test/user-columns-refused-list-leaves-the-others ()
   "In `update-all' a refused list is reported and the other lists update."
-  (let ((vidiot-gt-user-columns 1)
+  (let ((vidiot-gt-user-column-names (vidiot-gt-test--names 1))
         (messages nil))
     (cl-letf (((symbol-function 'vidiot-gt--fetch-all-videos)
                (lambda (_id &rest _)
@@ -2729,7 +2802,7 @@ however many there are."
 
 (ert-deftest vidiot-gt-test/async-user-columns-refused-at-start ()
   "In the background, a table with too many note columns is refused at once."
-  (let ((vidiot-gt-user-columns 1))
+  (let ((vidiot-gt-user-column-names (vidiot-gt-test--names 1)))
     (vidiot-gt-test--with-async
         (vidiot-gt-test--uploads-responder vidiot-gt-test--three-pages 5)
       (with-temp-buffer
@@ -2744,7 +2817,7 @@ however many there are."
 
 (ert-deftest vidiot-gt-test/summary-user-columns ()
   "Summaries have the same note columns; a third note flows to its list."
-  (let ((vidiot-gt-user-columns 3))
+  (let ((vidiot-gt-user-column-names (vidiot-gt-test--names 3)))
     (vidiot-gt-test--with-summary-clock
       (with-temp-buffer
         (org-mode)
@@ -2761,7 +2834,7 @@ however many there are."
 
 (ert-deftest vidiot-gt-test/summary-user-columns-refused ()
   "A summary table with more note columns than the option is not rebuilt."
-  (let ((vidiot-gt-user-columns 1))
+  (let ((vidiot-gt-user-column-names (vidiot-gt-test--names 1)))
     (vidiot-gt-test--with-summary-clock
       (with-temp-buffer
         (org-mode)
@@ -2844,7 +2917,7 @@ without one leaves the cell empty."
 
 (ert-deftest vidiot-gt-test/summary-keyword-with-more-note-columns ()
   "The layout is told apart with any number of note columns."
-  (let ((vidiot-gt-user-columns 3))
+  (let ((vidiot-gt-user-column-names (vidiot-gt-test--names 3)))
     (should (equal (vidiot-gt-test--note
                     (vidiot-gt--parse-summary-row
                      "| [[vidiot-gt:a][A]] | news | x | y | z | 1:00 | 2026-11-20 | [[https://www.youtube.com/watch?v=a][a]] | T |")
@@ -2951,7 +3024,7 @@ without one leaves the cell empty."
 
 (ert-deftest vidiot-gt-test/refused-summary-keeps-its-time ()
   "A summary that is not rebuilt does not record a new time."
-  (let ((vidiot-gt-user-columns 1))
+  (let ((vidiot-gt-user-column-names (vidiot-gt-test--names 1)))
     (vidiot-gt-test--with-summary-clock
       (with-temp-buffer
         (org-mode)
@@ -3129,7 +3202,7 @@ the next update makes no lookup."
       (goto-char (point-min))
       (vidiot-gt-update-at-point)
       (should (equal (vidiot-gt-test--header-cells)
-                     '("#" "note" "note" "type" "duration" "date" "video" "title")))
+                     '("#" "date" "notes" "type" "duration" "published" "video" "title")))
       (forward-line 2)
       (should (looking-at "|-"))
       (should (equal (mapcar #'car (vidiot-gt-test--types)) '("v3" "v2" "v1"))))))
@@ -3174,7 +3247,7 @@ counts only those kept."
 (ert-deftest vidiot-gt-test/header-table-reads-by-name ()
   "With a header, columns are found by name, whatever their order."
   (with-temp-buffer
-    (insert "| title | # | video | date | duration | type | note | note |\n"
+    (insert "| title | # | video | published | duration | type | date | notes |\n"
             "|-------+---+-------+------+----------+------+------+------|\n"
             "| T | 4 | [[https://www.youtube.com/watch?v=a][a]] | 2026-11-20 | 1:00 | stream | x | y |\n")
     (let ((row (car (vidiot-gt--parse-table (point-min) (point-max)))))
@@ -3210,7 +3283,7 @@ counts only those kept."
     (with-temp-buffer
       (org-mode)
       (let ((before (concat "#+VIDIOT-GT_LIST: https://www.youtube.com/@x :channel-id=UCx\n"
-                            "| # | note | rating | type | duration | date | video | title |\n"
+                            "| # | note | rating | type | duration | published | video | title |\n"
                             "|---+------+--------+------+----------+------+-------+-------|\n"
                             "| 0 |  | 5 | video | 10:00 | 2026-11-25 | "
                             "[[https://www.youtube.com/watch?v=v1][v1]] | one |\n")))
@@ -3221,19 +3294,19 @@ counts only those kept."
         (should (equal (buffer-string) before))))))
 
 (ert-deftest vidiot-gt-test/header-note-columns-follow-the-option ()
-  "A header's note columns count against `vidiot-gt-user-columns' like any."
-  (let ((vidiot-gt-user-columns 1))
+  "A header's note columns count against `vidiot-gt-user-column-names' like any."
+  (let ((vidiot-gt-user-column-names (vidiot-gt-test--names 1)))
     (vidiot-gt-test--with-live nil
       (with-temp-buffer
         (org-mode)
         (insert "#+VIDIOT-GT_LIST: https://www.youtube.com/@x :channel-id=UCx\n"
-                "| # | note | note | type | duration | date | video | title |\n"
+                "| # | date | notes | type | duration | published | video | title |\n"
                 "|---+------+------+------+----------+------+-------+-------|\n"
                 "| 0 |  |  | video | 10:00 | 2026-11-25 | "
                 "[[https://www.youtube.com/watch?v=v1][v1]] | one |\n")
         (goto-char (point-min))
         (should-error (vidiot-gt-update-at-point) :type 'user-error))))
-  (let ((vidiot-gt-user-columns 3))
+  (let ((vidiot-gt-user-column-names (vidiot-gt-test--names 3)))
     (vidiot-gt-test--with-live nil
       (with-temp-buffer
         (org-mode)
@@ -3241,7 +3314,7 @@ counts only those kept."
         (goto-char (point-min))
         (vidiot-gt-update-at-point)
         (should (equal (vidiot-gt-test--header-cells)
-                       '("#" "note" "note" "note" "type" "duration" "date" "video" "title")))))))
+                       '("#" "date" "notes" "extra" "type" "duration" "published" "video" "title")))))))
 
 (ert-deftest vidiot-gt-test/summary-has-a-header-and-copies-the-type ()
   "A summary has its own header, and its rows carry their list's type."
@@ -3249,14 +3322,14 @@ counts only those kept."
     (with-temp-buffer
       (org-mode)
       (insert "* A\n#+VIDIOT-GT_LIST: https://www.youtube.com/@a :keyword=news\n"
-              "| # | note | note | type | duration | date | video | title |\n"
+              "| # | date | notes | type | duration | published | video | title |\n"
               "|---+------+------+------+----------+------+-------+-------|\n"
               "| 0 |  |  | stream | 10:00 | 2026-11-20 | "
               "[[https://www.youtube.com/watch?v=a1][a1]] | a one |\n\n"
               "* S\n#+VIDIOT-GT_SUMMARY:\n")
       (vidiot-gt-test--update-summary)
       (should (equal (vidiot-gt-test--header-cells 1)
-                     '("source" "keyword" "note" "note" "type" "duration" "date" "video" "title")))
+                     '("source" "keyword" "date" "notes" "type" "duration" "published" "video" "title")))
       (should (equal (car (vidiot-gt-test--summary-cells))
                      '("[[vidiot-gt:a1][A]]" "news" "" "" "stream" "10:00" "2026-11-20"
                        "[[https://www.youtube.com/watch?v=a1][a1]]" "a one"))))))
@@ -3267,7 +3340,7 @@ counts only those kept."
     (with-temp-buffer
       (org-mode)
       (insert "* A\n#+VIDIOT-GT_LIST: https://www.youtube.com/@a\n"
-              "| # | note | note | type | duration | date | video | title |\n"
+              "| # | date | notes | type | duration | published | video | title |\n"
               "|---+------+------+------+----------+------+-------+-------|\n"
               "| 1 |  |  | stream | 10:00 | 2026-11-21 | "
               "[[https://www.youtube.com/watch?v=a2][a2]] | a two |\n"
@@ -3297,7 +3370,7 @@ counts only those kept."
         (goto-char (point-min))
         (vidiot-gt-update-at-point)
         (should (equal (vidiot-gt-test--header-cells)
-                       '("title" "#" "note" "note" "duration" "date" "video")))
+                       '("title" "#" "date" "notes" "duration" "published" "video")))
         (should (equal (vidiot-gt-test--first-row-cells)
                        '("three" "2" "" "" "10:00" "2026-11-27"
                          "[[https://www.youtube.com/watch?v=v3][v3]]")))
@@ -3321,7 +3394,7 @@ counts only those kept."
               " :format=\"%# %v %n %T\"\n")
       (goto-char (point-min))
       (vidiot-gt-update-at-point)
-      (should (equal (vidiot-gt-test--header-cells) '("#" "video" "note" "note" "title"))))))
+      (should (equal (vidiot-gt-test--header-cells) '("#" "video" "date" "notes" "title"))))))
 
 (ert-deftest vidiot-gt-test/format-field-a-table-lacks-is-empty ()
   "A field the table does not have, such as a keyword in a list, is empty."
@@ -3333,7 +3406,7 @@ counts only those kept."
         (goto-char (point-min))
         (vidiot-gt-update-at-point)
         (should (equal (vidiot-gt-test--header-cells)
-                       '("#" "keyword" "note" "note" "video" "title")))
+                       '("#" "keyword" "date" "notes" "video" "title")))
         (should (equal (nth 1 (vidiot-gt-test--first-row-cells)) ""))))))
 
 (ert-deftest vidiot-gt-test/format-must-keep-the-video-notes-and-index ()
@@ -3345,7 +3418,7 @@ before anything is fetched."
       (vidiot-gt-test--directive-should-error
        (format "https://www.youtube.com/playlist?list=PL_TEST :format=\"%s\"" bad))))
   ;; Without note columns, the format needs no %n.
-  (let ((vidiot-gt-user-columns 0))
+  (let ((vidiot-gt-user-column-names (vidiot-gt-test--names 0)))
     (should (equal (vidiot-gt-test--ids-after-update
                     "https://www.youtube.com/playlist?list=PL_TEST :format=\"%# %v %T\""
                     (vidiot-gt-test--fake-videos vidiot-gt-test--three-videos))
@@ -3359,7 +3432,7 @@ before anything is fetched."
         (vidiot-gt-test--two-lists)
         (insert "* S\n#+VIDIOT-GT_SUMMARY: :newest=1\n")
         (vidiot-gt-test--update-summary)
-        (should (equal (vidiot-gt-test--header-cells 2) '("title" "source" "note" "note" "video")))
+        (should (equal (vidiot-gt-test--header-cells 2) '("title" "source" "date" "notes" "video")))
         (should (equal (car (vidiot-gt-test--summary-cells))
                        '("b two" "[[vidiot-gt:b2][B]]" "" ""
                          "[[https://www.youtube.com/watch?v=b2][b2]]")))))
@@ -3367,7 +3440,7 @@ before anything is fetched."
       (vidiot-gt-test--two-lists)
       (insert "* S\n#+VIDIOT-GT_SUMMARY: :newest=1 :format=\"%s %n %v\"\n")
       (vidiot-gt-test--update-summary)
-      (should (equal (vidiot-gt-test--header-cells 2) '("source" "note" "note" "video"))))))
+      (should (equal (vidiot-gt-test--header-cells 2) '("source" "date" "notes" "video"))))))
 
 (ert-deftest vidiot-gt-test/summary-note-keeps-its-list-format ()
   "A note a summary copies into a list is written in that list's format."
@@ -3375,14 +3448,14 @@ before anything is fetched."
     (with-temp-buffer
       (org-mode)
       (insert "* A\n#+VIDIOT-GT_LIST: https://www.youtube.com/@a :format=\"%T %# %n %v\"\n"
-              "| title | # | note | note | video |\n"
+              "| title | # | date | notes | video |\n"
               "|-------+---+------+------+-------|\n"
               "| a one | 0 |  |  | [[https://www.youtube.com/watch?v=a1][a1]] |\n\n"
               "* S\n#+VIDIOT-GT_SUMMARY:\n"
               (vidiot-gt-test--summary-line "[[vidiot-gt:a1][A]]" "watch" "a1" "a one" "2026-11-20")
               "\n")
       (vidiot-gt-test--update-summary)
-      (should (equal (vidiot-gt-test--header-cells) '("title" "#" "note" "note" "video")))
+      (should (equal (vidiot-gt-test--header-cells) '("title" "#" "date" "notes" "video")))
       (should (equal (vidiot-gt-test--first-row-cells)
                      '("a one" "0" "watch" "" "[[https://www.youtube.com/watch?v=a1][a1]]"))))))
 
@@ -3395,13 +3468,13 @@ the new format, its notes kept."
       (insert "#+VIDIOT-GT_LIST: https://www.youtube.com/@x :channel-id=UCx"
               " :format=\"%T %v %n %#\"\n"
               ;; Written in the default format, with a note on v2.
-              "| # | note | note | type | duration | date | video | title |\n"
+              "| # | date | notes | type | duration | published | video | title |\n"
               "|---+------+------+------+----------+------+-------+-------|\n"
               "| 1 | seen |  | video | 10:00 | 2026-11-26 | "
               "[[https://www.youtube.com/watch?v=v2][v2]] | two |\n")
       (goto-char (point-min))
       (vidiot-gt-update-at-point)
-      (should (equal (vidiot-gt-test--header-cells) '("title" "video" "note" "note" "#")))
+      (should (equal (vidiot-gt-test--header-cells) '("title" "video" "date" "notes" "#")))
       (should (member '("two" "[[https://www.youtube.com/watch?v=v2][v2]]" "seen" "" "1")
                       (mapcar (lambda (line) (mapcar #'string-trim (split-string line "|" t)))
                               (seq-filter (lambda (l) (string-match-p "\\[\\[" l))
@@ -3426,7 +3499,7 @@ the new format, its notes kept."
        ,@body)))
 
 (defconst vidiot-gt-test--custom-heading-table
-  (concat "| # | watched | note | type | duration | date | video | title |\n"
+  (concat "| # | watched | note | type | duration | published | video | title |\n"
           "|---+---------+------+------+----------+------+-------+-------|\n"
           "| 1 | yes |  | video | 10:00 | 2026-11-26 | "
           "[[https://www.youtube.com/watch?v=v2][v2]] | two |\n")
@@ -3449,7 +3522,7 @@ the table is read by the format and its headings stay as they are."
         (vidiot-gt-update-at-point)
         (should (= asked 1))
         (should (equal (vidiot-gt-test--header-cells)
-                       '("#" "watched" "note" "type" "duration" "date" "video" "title")))
+                       '("#" "watched" "note" "type" "duration" "published" "video" "title")))
         (should (equal (vidiot-gt-test--note
                         (seq-find (lambda (r) (equal (cdr (assoc 'video-id r)) "v2"))
                                   (vidiot-gt--parse-table-positionally-for-test))
@@ -3499,14 +3572,14 @@ its separator is an error."
   (vidiot-gt-test--with-live nil
     (vidiot-gt-test--answering t
       (dolist (table (list
-                      (concat "| # | note | note | date | date | video | title |\n"
+                      (concat "| # | date | notes | published | published | video | title |\n"
                               "|---+------+------+------+------+-------+-------|\n"
                               "| 1 |  |  | 2026-11-26 | 2026-11-26 | "
                               "[[https://www.youtube.com/watch?v=v2][v2]] | two |\n")
-                      (concat "| # | note | note | type | duration | date | title |\n"
+                      (concat "| # | date | notes | type | duration | published | title |\n"
                               "|---+------+------+------+----------+------+-------|\n"
                               "| 1 |  |  | video | 10:00 | 2026-11-26 | two |\n")
-                      (concat "| # | note | note | type | duration | date | video | title |\n"
+                      (concat "| # | date | notes | type | duration | published | video | title |\n"
                               "| 1 |  |  | video | 10:00 | 2026-11-26 | "
                               "[[https://www.youtube.com/watch?v=v2][v2]] | two |\n")))
         (with-temp-buffer
@@ -3525,7 +3598,7 @@ its separator is an error."
         (with-temp-buffer
           (org-mode)
           (insert "#+VIDIOT-GT_LIST: https://www.youtube.com/@x :channel-id=UCx\n"
-                  "| # | note | note | type | duration | date | video | title |\n"
+                  "| # | date | notes | type | duration | published | video | title |\n"
                   "|---+------+------+------+----------+------+-------+-------|\n"
                   "| 1 |  |  | video | 10:00 | 2026-11-26 | "
                   "[[https://www.youtube.com/watch?v=v2][v2]] | two | stray |\n")
@@ -3559,7 +3632,7 @@ its separator is an error."
       (with-temp-buffer
         (org-mode)
         (insert "#+VIDIOT-GT_LIST: https://www.youtube.com/@x :channel-id=UCx" (car case) "\n"
-                "| # | note | note | type | duration | date | video | title |\n"
+                "| # | date | notes | type | duration | published | video | title |\n"
                 "|---+------+------+------+----------+------+-------+-------|\n"
                 "| 1 |  |  | video | 10:00 | 2026-11-26 | [[https://www.youtube.com/watch?v=v2][v2]] | two |\n"
                 "|---+------+------+------+----------+------+-------+-------|\n"
@@ -3604,7 +3677,7 @@ no means the summary is not rebuilt."
         (with-temp-buffer
           (org-mode)
           (insert "* A\n#+VIDIOT-GT_LIST: https://www.youtube.com/@a\n"
-                  "| # | watched | note | type | duration | date | video | title |\n"
+                  "| # | watched | note | type | duration | published | video | title |\n"
                   "|---+---------+------+------+----------+------+-------+-------|\n"
                   "| 0 |  |  | video | 10:00 | 2026-11-20 | "
                   "[[https://www.youtube.com/watch?v=a1][a1]] | a one |\n\n"

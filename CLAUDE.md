@@ -283,9 +283,11 @@ also take `:name` (type `text`), their name in summaries.
 
 ### Note Columns
 
-`vidiot-gt-user-columns` (global defcustom, user's decision
-2026-11-28: no per-file or per-directive form) sets how many note
-columns tables have.  Rows carry `(notes . LIST)`.
+`vidiot-gt-user-column-names` (global defcustom, default ("date"
+"notes"); user's decisions 2026-11-28/29: no per-file or per-directive
+form, replaces the earlier count option) names the user columns; their
+number is its length (`vidiot-gt--user-column-count`, which refuses
+names that clash with `vidiot-gt--builtin-column-names`).  Rows carry `(notes . LIST)`.
 
 - `vidiot-gt--parse-table-row` reads the first cell and the last four
   (duration, date, link, title) and takes everything between as notes,
@@ -337,7 +339,7 @@ Summary tables are read with `vidiot-gt--summary-table-at-directive`
 cells is the layout from before the keyword column (keyword ""),
 anything else is read with two leading cells
 (`vidiot-gt--parse-table-row` takes LEAD).  Known ambiguity: an old
-row read after lowering `vidiot-gt-user-columns` by exactly one looks
+row read after lowering `vidiot-gt-user-column-names` by exactly one looks
 like a new row.
 
 ### Update Flow Notes
@@ -358,10 +360,10 @@ like a new row.
 | Column (header name) | Content |
 |--------|---------|
 | `#` | Video position (0 = the oldest video); rows are shown newest first |
-| `note` | `vidiot-gt-user-columns` note columns (default 2), preserved on update |
+| `date`, `notes` | The user columns, named by `vidiot-gt-user-column-names`, preserved on update |
 | `type` | `video` or `stream`, from `liveStreamingDetails` in the videos call |
 | `duration` | Video length (HH:MM:SS or MM:SS) |
-| `date` | Publication date, from `contentDetails.videoPublishedAt` (YYYY-MM-DD) |
+| `published` | Publication date, from `contentDetails.videoPublishedAt` (YYYY-MM-DD) |
 | `video` | Org link `[[url][video-id]]` |
 | `title` | Video title |
 

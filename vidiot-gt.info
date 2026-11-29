@@ -468,9 +468,9 @@ File: vidiot-gt.info,  Node: 3 Add Manual Notes,  Next: 4 Update Behavior,  Prev
 3. Add Manual Notes
 ===================
 
-The columns after the first are yours to write in: two by default, set
-by ‘vidiot-gt-user-columns’ (see _Note Columns_ under _Configuration_).
-With the default, columns 2 and 3:
+The columns after the first are yours to write in: ‘date’ and ‘notes’ by
+default, named by ‘vidiot-gt-user-column-names’ (see _Note Columns_
+under _Configuration_).  With the default, columns 2 and 3:
 
      | 0  | watched | important |  7:13 | 2024-01-15 | [[...][...]] | Video Title |
      | 1  |         | to-review | 12:45 | 2024-01-20 | [[...][...]] | Another Video |
@@ -564,9 +564,10 @@ table, without fetching anything:
      (‘#+VIDIOT-GT_LIST: URL :keyword=news’), one word; empty for a list
      without one.  The note columns follow it.  Summary tables written
      before this column existed are read as they are, notes included,
-     and get it on their next rebuild (unless ‘vidiot-gt-user-columns’
-     is lowered by exactly one before that rebuild: then an old row and
-     a new one have the same number of cells).
+     and get it on their next rebuild (unless
+     ‘vidiot-gt-user-column-names’ is lowered by exactly one before that
+     rebuild: then an old row and a new one have the same number of
+     cells).
    • A video in several lists appears once, from the first of them in
      the buffer.
    • A summary never reads another summary.
@@ -602,19 +603,19 @@ Table Format
 Every table starts with a header row naming its columns, and a
 separator:
 
-     | #   | note | note | type   | duration | date       | video        | title          |
-     |-----+------+------+--------+----------+------------+--------------+----------------|
-     | 214 |      | X    | stream |  1:11:36 | 2026-11-28 | [[...][jCf]] | Yay Emacs 65   |
+     | #   | date | notes | type   | duration | published  | video        | title          |
+     |-----+------+-------+--------+----------+------------+--------------+----------------|
+     | 214 |      | X     | stream |  1:11:36 | 2026-11-28 | [[...][jCf]] | Yay Emacs 65   |
 
-Column       Description                                             Example
--------------------------------------------------------------------------------------------------
-‘#’          Playlist position (0 = the oldest video)                ‘0’, ‘1’, ‘19999’
-‘note’       Yours; ‘vidiot-gt-user-columns’ of them (2)             ‘watched’
-‘type’       ‘video’ or ‘stream’ (a live stream, live or upcoming)   ‘stream’
-‘duration’   Video length                                            ‘7:13’, ‘1:23:45’
-‘date’       Date the video was published                            ‘2024-01-15’
-‘video’      Org link to the video, its ID as the label              ‘[[https://...][abc123]]’
-‘title’      Video title                                             ‘Video Title Here’
+Column            Description                                             Example
+------------------------------------------------------------------------------------------------------
+‘#’               Playlist position (0 = the oldest video)                ‘0’, ‘1’, ‘19999’
+‘date’, ‘notes’   Yours, named by ‘vidiot-gt-user-column-names’           ‘2026-11-29’, ‘fun’
+‘type’            ‘video’ or ‘stream’ (a live stream, live or upcoming)   ‘stream’
+‘duration’        Video length                                            ‘7:13’, ‘1:23:45’
+‘published’       Date the video was published                            ‘2024-01-15’
+‘video’           Org link to the video, its ID as the label              ‘[[https://...][abc123]]’
+‘title’           Video title                                             ‘Video Title Here’
 
    A summary starts with ‘source’ (the list, linked to its row there)
 and ‘keyword’ instead of ‘#’.
@@ -633,12 +634,12 @@ Choosing the columns
 The format says which columns a table has, and in what order: one code
 per column.
 
-Code   Column                  Code   Column
----------------------------------------------------
-‘%#’   ‘#’ (lists)             ‘%l’   ‘duration’
-‘%s’   ‘source’ (summaries)    ‘%d’   ‘date’
-‘%k’   ‘keyword’ (summaries)   ‘%v’   ‘video’
-‘%n’   the ‘note’ columns      ‘%T’   ‘title’
+Code   Column                           Code   Column
+-------------------------------------------------------------
+‘%#’   ‘#’ (lists)                      ‘%l’   ‘duration’
+‘%s’   ‘source’ (summaries)             ‘%d’   ‘published’
+‘%k’   ‘keyword’ (summaries)            ‘%v’   ‘video’
+‘%n’   your columns (‘date’, ‘notes’)   ‘%T’   ‘title’
 ‘%t’   ‘type’
 
      (setq vidiot-gt-list-format "%# %n %t %l %d %v %T")        ; Default
@@ -649,8 +650,8 @@ Code   Column                  Code   Column
      #+VIDIOT-GT_LIST: https://www.youtube.com/@CBCNews/videos :format="%T %# %n %d %v"
 
    A field the table does not have (‘%k’ in a list) is an empty column.
-A format must keep ‘%v’, ‘%n’ (unless ‘vidiot-gt-user-columns’ is 0)
-and, in lists, ‘%#’; otherwise it is refused, since those hold the
+A format must keep ‘%v’, ‘%n’ (unless ‘vidiot-gt-user-column-names’ is
+nil) and, in lists, ‘%#’; otherwise it is refused, since those hold the
 video, your notes and the order.  Leaving out ‘%t’, ‘%l’ or ‘%d’ only
 hides them; rows kept by a refresh lose them until a ‘C-u’ full scrape.
 
@@ -673,7 +674,7 @@ gets one on its next update.  When the headings do not match:
      your headings as they are.  You are asked on every update, until
      the headings match.  When the columns differ from the format, it is
      an error.
-   • *A heading twice* (two ‘date’ columns), or *a needed column
+   • *A heading twice* (two ‘published’ columns), or *a needed column
      missing* (‘video’, or ‘#’ in a list): an error.
    • *A row with more cells than headings*: you are asked whether to
      drop the extra cells.
@@ -789,19 +790,23 @@ File: vidiot-gt.info,  Node: Note Columns,  Next: Table Formats,  Prev: Directiv
 Note Columns
 ============
 
-How many note columns tables have, after the first column: 2 by default,
-0 for none.
+The columns yours to write in, after the first column, by name: their
+number is the length of the list, nil for none.
 
-     (setq vidiot-gt-user-columns 2)  ; Default
+     (setq vidiot-gt-user-column-names '("date" "notes"))  ; Default
 
-   It is one setting for every table.  When you raise it, each table
-gets the new columns, empty, on its next update.  When you lower it, a
-table that still has more note columns is not updated: the update stops
-with an error naming the table, and changes nothing, so no note is lost.
-Remove the extra columns yourself (‘M-x org-table-delete-column’) or
-raise the setting again.  ‘vidiot-gt-update-all’ reports such a table
-and updates the others; a summary is not rebuilt while it, or any list
-it reads, has too many note columns.
+   A name may not be one of vidiot-gt's own columns (‘#’, ‘source’,
+‘keyword’, ‘type’, ‘duration’, ‘published’, ‘video’, ‘title’).  It is
+one setting for every table.  When you add a name, each table gets the
+new column, empty, on its next update.  When you rename one, tables with
+the old name ask on every update (see _Headings_) until you rename their
+headings too.  When you remove one, a table that still has more note
+columns is not updated: the update stops with an error naming the table,
+and changes nothing, so no note is lost.  Remove the extra columns
+yourself (‘M-x org-table-delete-column’) or raise the setting again.
+‘vidiot-gt-update-all’ reports such a table and updates the others; a
+summary is not rebuilt while it, or any list it reads, has too many note
+columns.
 
 
 File: vidiot-gt.info,  Node: Table Formats,  Next: Summary Directive,  Prev: Note Columns,  Up: Configuration
@@ -972,30 +977,30 @@ Node: Usage8067
 Node: 1 Add Playlist References8405
 Node: 2 Generate/Update Tables17209
 Node: 3 Add Manual Notes20252
-Node: 4 Update Behavior20839
-Node: 5 Summaries24159
-Node: Table Format26930
-Node: Choosing the columns28414
-Node: Headings29807
-Node: Subtitle Files31439
-Node: Configuration33292
-Node: API Key33622
-Node: Max Results Per Request33777
-Node: Directive Prefix33996
-Node: Note Columns34399
-Node: Table Formats35214
-Node: Summary Directive35555
-Node: Background Updates35785
-Node: Scrape Margin36090
-Node: Authinfo Lookup Coordinates36473
-Node: Requirements36891
-Node: API Quota37106
-Node: Troubleshooting37658
-Node: ``YouTube API key not set''37882
-Node: ``YouTube API error ...''38123
-Node: Table not updating38524
-Node: Info manual38838
-Node: License39544
+Node: 4 Update Behavior20870
+Node: 5 Summaries24190
+Node: Table Format26971
+Node: Choosing the columns28521
+Node: Headings29985
+Node: Subtitle Files31622
+Node: Configuration33475
+Node: API Key33805
+Node: Max Results Per Request33960
+Node: Directive Prefix34179
+Node: Note Columns34582
+Node: Table Formats35736
+Node: Summary Directive36077
+Node: Background Updates36307
+Node: Scrape Margin36612
+Node: Authinfo Lookup Coordinates36995
+Node: Requirements37413
+Node: API Quota37628
+Node: Troubleshooting38180
+Node: ``YouTube API key not set''38404
+Node: ``YouTube API error ...''38645
+Node: Table not updating39046
+Node: Info manual39360
+Node: License40066
 
 End Tag Table
 

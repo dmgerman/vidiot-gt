@@ -372,9 +372,9 @@ Either command generates a table below its directive:
 
 ** 3. Add Manual Notes
 
-The columns after the first are yours to write in: two by default,
-set by =vidiot-gt-user-columns= (see /Note Columns/ under
-/Configuration/).  With the default, columns 2 and 3:
+The columns after the first are yours to write in: =date= and =notes=
+by default, named by =vidiot-gt-user-column-names= (see /Note
+Columns/ under /Configuration/).  With the default, columns 2 and 3:
 
 #+begin_src org
 | 0  | watched | important |  7:13 | 2024-01-15 | [[...][...]] | Video Title |
@@ -467,7 +467,7 @@ table, without fetching anything:
   (=#+VIDIOT-GT_LIST: URL :keyword=news=), one word; empty for a list
   without one.  The note columns follow it.  Summary tables written
   before this column existed are read as they are, notes included,
-  and get it on their next rebuild (unless =vidiot-gt-user-columns=
+  and get it on their next rebuild (unless =vidiot-gt-user-column-names=
   is lowered by exactly one before that rebuild: then an old row and
   a new one have the same number of cells).
 - A video in several lists appears once, from the first of them in
@@ -502,18 +502,18 @@ Every table starts with a header row naming its columns, and a
 separator:
 
 #+begin_src org
-| #   | note | note | type   | duration | date       | video        | title          |
-|-----+------+------+--------+----------+------------+--------------+----------------|
-| 214 |      | X    | stream |  1:11:36 | 2026-11-28 | [[...][jCf]] | Yay Emacs 65   |
+| #   | date | notes | type   | duration | published  | video        | title          |
+|-----+------+-------+--------+----------+------------+--------------+----------------|
+| 214 |      | X     | stream |  1:11:36 | 2026-11-28 | [[...][jCf]] | Yay Emacs 65   |
 #+end_src
 
 | Column     | Description                                        | Example                   |
 |------------+----------------------------------------------------+---------------------------|
 | =#=        | Playlist position (0 = the oldest video)           | =0=, =1=, =19999=         |
-| =note=     | Yours; =vidiot-gt-user-columns= of them (2)         | =watched=                 |
+| =date=, =notes= | Yours, named by =vidiot-gt-user-column-names= | =2026-11-29=, =fun=       |
 | =type=     | =video= or =stream= (a live stream, live or upcoming) | =stream=                  |
 | =duration= | Video length                                       | =7:13=, =1:23:45=         |
-| =date=     | Date the video was published                       | =2024-01-15=              |
+| =published= | Date the video was published                      | =2024-01-15=              |
 | =video=    | Org link to the video, its ID as the label         | =[[https://...][abc123]]= |
 | =title=    | Video title                                        | =Video Title Here=        |
 
@@ -528,9 +528,9 @@ code per column.
 | Code | Column     | Code | Column    |
 |------+------------+------+-----------|
 | =%#= | =#= (lists) | =%l= | =duration= |
-| =%s= | =source= (summaries) | =%d= | =date= |
+| =%s= | =source= (summaries) | =%d= | =published= |
 | =%k= | =keyword= (summaries) | =%v= | =video= |
-| =%n= | the =note= columns | =%T= | =title= |
+| =%n= | your columns (=date=, =notes=) | =%T= | =title= |
 | =%t= | =type=     |      |           |
 
 #+begin_src elisp
@@ -545,7 +545,7 @@ A directive's =:format= sets one table's columns:
 #+end_src
 
 A field the table does not have (=%k= in a list) is an empty column.
-A format must keep =%v=, =%n= (unless =vidiot-gt-user-columns= is 0)
+A format must keep =%v=, =%n= (unless =vidiot-gt-user-column-names= is nil)
 and, in lists, =%#=; otherwise it is refused, since those hold the
 video, your notes and the order.  Leaving out =%t=, =%l= or =%d= only
 hides them; rows kept by a refresh lose them until a =C-u= full
@@ -566,7 +566,7 @@ existed) gets one on its next update.  When the headings do not match:
   your headings as they are.  You are asked on every update, until the
   headings match.  When the columns differ from the format, it is an
   error.
-- *A heading twice* (two =date= columns), or *a needed column
+- *A heading twice* (two =published= columns), or *a needed column
   missing* (=video=, or =#= in a list): an error.
 - *A row with more cells than headings*: you are asked whether to drop
   the extra cells.
@@ -658,15 +658,19 @@ existing directives in your files must be renamed to match.
 
 ** Note Columns
 
-How many note columns tables have, after the first column: 2 by
-default, 0 for none.
+The columns yours to write in, after the first column, by name: their
+number is the length of the list, nil for none.
 
 #+begin_src elisp
-(setq vidiot-gt-user-columns 2)  ; Default
+(setq vidiot-gt-user-column-names '("date" "notes"))  ; Default
 #+end_src
 
-It is one setting for every table.  When you raise it, each table
-gets the new columns, empty, on its next update.  When you lower it,
+A name may not be one of vidiot-gt's own columns (=#=, =source=,
+=keyword=, =type=, =duration=, =published=, =video=, =title=).  It is
+one setting for every table.  When you add a name, each table gets
+the new column, empty, on its next update.  When you rename one,
+tables with the old name ask on every update (see /Headings/) until
+you rename their headings too.  When you remove one,
 a table that still has more note columns is not updated: the update
 stops with an error naming the table, and changes nothing, so no note
 is lost.  Remove the extra columns yourself (=M-x org-table-delete-column=)

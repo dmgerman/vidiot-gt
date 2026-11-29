@@ -99,20 +99,36 @@ The directive should be followed by a colon and URL in org files."
   :type 'string
   :group 'vidiot-gt)
 
-(defcustom vidiot-gt-user-columns 2
-  "How many note columns, yours to write in, list and summary tables have.
-They follow the first column.  0 means none.  A table with more note
-columns than this is not updated; one with fewer gets the missing
-ones, empty."
-  :type 'natnum
+(defconst vidiot-gt--builtin-column-names
+  '("#" "source" "keyword" "type" "duration" "published" "video" "title")
+  "The names of vidiot-gt's own columns.")
+
+(defcustom vidiot-gt-user-column-names '("date" "notes")
+  "The names of the columns yours to write in, which follow the first.
+Their number is the number of such columns; nil means none.  A table
+with more of them than this is not updated; one with fewer gets the
+missing ones, empty.  A name may not be one of vidiot-gt's own column
+names (#, source, keyword, type, duration, published, video, title)."
+  :type '(repeat string)
   :group 'vidiot-gt)
+
+(defun vidiot-gt--user-column-count ()
+  "Return how many user columns tables have, after checking their names.
+Signal `user-error' when a name in `vidiot-gt-user-column-names' is
+one of vidiot-gt's own column names."
+  (let ((clash (seq-filter (lambda (name) (member name vidiot-gt--builtin-column-names))
+                           vidiot-gt-user-column-names)))
+    (when clash
+      (user-error "vidiot-gt: The names in vidiot-gt-user-column-names include %s, which vidiot-gt uses for its own column"
+                  (mapconcat #'identity clash ", ")))
+    (length vidiot-gt-user-column-names)))
 
 (defcustom vidiot-gt-list-format "%# %n %t %l %d %v %T"
   "The columns of list tables, as field codes in order.
 %# index, %s source, %k keyword, %n the note columns, %t type,
 %l duration, %d date, %v video link, %T title.  A field a list does
 not have (such as %k) is an empty column.  The format must hold %v,
-%#, and %n unless `vidiot-gt-user-columns' is 0.  A directive's
+%#, and %n unless `vidiot-gt-user-column-names' is nil.  A directive's
 `:format' overrides it for that table."
   :type 'string
   :group 'vidiot-gt)
@@ -120,7 +136,7 @@ not have (such as %k) is an empty column.  The format must hold %v,
 (defcustom vidiot-gt-summary-format "%s %k %n %t %l %d %v %T"
   "The columns of summary tables, as field codes in order.
 The codes are those of `vidiot-gt-list-format'; a summary needs %v,
-and %n unless `vidiot-gt-user-columns' is 0.  A summary's `:format'
+and %n unless `vidiot-gt-user-column-names' is nil.  A summary's `:format'
 overrides it for that table."
   :type 'string
   :group 'vidiot-gt)
@@ -698,7 +714,7 @@ link to the video."
 Returns nil if row is a separator.  The first cell is the index (a
 summary's source link), the last four are duration, date, link and
 title, and the cells between are the notes, however many there are:
-tables written with another `vidiot-gt-user-columns' still parse.
+tables written with other `vidiot-gt-user-column-names' still parse.
 LEAD, default 1, is how many cells come before the notes; with 2 the
 second is the row's keyword (see `vidiot-gt--parse-summary-row')."
   (when (and row-string
@@ -722,11 +738,11 @@ second is the row's keyword (see `vidiot-gt--parse-summary-row')."
   "Parse ROW-STRING, a row of a summary table, into a table row alist.
 A summary row is its source, its keyword, the notes and the four
 fixed cells.  A row one cell shorter than that, for
-`vidiot-gt-user-columns', was written before summaries had a keyword
+`vidiot-gt-user-column-names', was written before summaries had a keyword
 column: it is read without one, its keyword empty."
   (when (and row-string (string-match "^[[:space:]]*|" row-string))
     (let ((n (length (split-string row-string "|" t))))
-      (if (= n (+ 1 vidiot-gt-user-columns 4))
+      (if (= n (+ 1 (vidiot-gt--user-column-count) 4))
           (let ((row (vidiot-gt--parse-table-row row-string 1)))
             (when row
               (vidiot-gt--make-row (cdr (assoc 'index row)) ""
@@ -737,9 +753,11 @@ column: it is read without one, its keyword empty."
                                    (cdr (assoc 'title row)))))
         (vidiot-gt--parse-table-row row-string 2)))))
 
-(defconst vidiot-gt--column-names
-  '("#" "source" "keyword" "note" "type" "duration" "date" "video" "title")
-  "The column names a table header may hold.")
+(defun vidiot-gt--known-column-p (name)
+  "Return non-nil when NAME is a column heading vidiot-gt knows.
+That is one of its own columns, or one of `vidiot-gt-user-column-names'."
+  (or (member name vidiot-gt--builtin-column-names)
+      (member name vidiot-gt-user-column-names)))
 
 (defconst vidiot-gt--format-codes
   '(("%#" . index) ("%s" . source) ("%k" . keyword) ("%n" . notes)
@@ -767,7 +785,7 @@ data: the video link (%v), the notes (%n, unless there are no note
 columns), or a list's index (%#)."
   (let ((fields (vidiot-gt--parse-format format)))
     (dolist (need (append '(video)
-                          (when (> vidiot-gt-user-columns 0) '(notes))
+                          (when (> (vidiot-gt--user-column-count) 0) '(notes))
                           (unless summary '(index))))
       (unless (memq need fields)
         (user-error "vidiot-gt: Format %S leaves out %s, which the table needs"
@@ -784,8 +802,8 @@ columns), or a list's index (%#)."
   "Return the header names of the columns of FIELD."
   (pcase field
     ('index '("#")) ('source '("source")) ('keyword '("keyword"))
-    ('notes (make-list vidiot-gt-user-columns "note"))
-    ('type '("type")) ('duration '("duration")) ('date '("date"))
+    ('notes (copy-sequence vidiot-gt-user-column-names))
+    ('type '("type")) ('duration '("duration")) ('date '("published"))
     ('video '("video")) ('title '("title"))))
 
 (defun vidiot-gt--columns (summary &optional format)
@@ -810,10 +828,11 @@ In a SUMMARY row the first cell is the source; in a list row, the index."
          (get (lambda (name) (cdr (assoc name pairs)))))
     (vidiot-gt--make-row (funcall get (if summary "source" "#"))
                          (when summary (or (funcall get "keyword") ""))
-                         (mapcar #'cdr (seq-filter (lambda (p) (equal (car p) "note")) pairs))
+                         (mapcar #'cdr (seq-filter (lambda (p) (member (car p) vidiot-gt-user-column-names))
+                                                   pairs))
                          (funcall get "type")
                          (funcall get "duration")
-                         (funcall get "date")
+                         (funcall get "published")
                          (funcall get "video")
                          (funcall get "title"))))
 
@@ -860,10 +879,13 @@ but the table has as many columns as FORMAT gives (`vidiot-gt--columns'
 for SUMMARY), the user is asked whether to read it by FORMAT, its
 headings kept; otherwise, and for a name twice or a needed column
 missing, signal `user-error'.  LABEL names the table."
-  (let* ((counted (seq-remove (lambda (name) (equal name "note")) header))
-         (twice (seq-filter (lambda (name) (> (seq-count (lambda (n) (equal n name)) counted) 1))
-                            (delete-dups (copy-sequence counted))))
-         (unknown (seq-remove (lambda (name) (member name vidiot-gt--column-names)) header))
+  (let* ((allowed (lambda (name)
+                    (max 1 (seq-count (lambda (n) (equal n name)) vidiot-gt-user-column-names))))
+         (twice (seq-filter (lambda (name)
+                              (> (seq-count (lambda (n) (equal n name)) header)
+                                 (funcall allowed name)))
+                            (delete-dups (copy-sequence header))))
+         (unknown (seq-remove #'vidiot-gt--known-column-p header))
          (expected (vidiot-gt--columns summary format))
          (names (cond
                  ((null unknown) header)
@@ -968,7 +990,7 @@ agreed to read the table by the format and keep them."
                  (not (vidiot-gt--separator-p (car lines)))
                  (vidiot-gt--separator-p (cadr lines)))
         (let ((header (vidiot-gt--row-cells (car lines))))
-          (when (seq-remove (lambda (name) (member name vidiot-gt--column-names)) header)
+          (when (seq-remove #'vidiot-gt--known-column-p header)
             header))))))
 
 (defun vidiot-gt--parse-table-lines (start end &optional parse-row)
@@ -991,7 +1013,7 @@ agreed to read the table by the format and keep them."
 (defun vidiot-gt--video-to-row (index video)
   "Convert VIDEO alist to table row alist with INDEX."
   (list (cons 'index (number-to-string index))
-        (cons 'notes (make-list vidiot-gt-user-columns ""))
+        (cons 'notes (make-list (vidiot-gt--user-column-count) ""))
         (cons 'type (or (cdr (assoc 'type video)) ""))
         (cons 'duration (vidiot-gt--format-duration (cdr (assoc 'duration video))))
         (cons 'published (cdr (assoc 'published video)))
@@ -1002,14 +1024,14 @@ agreed to read the table by the format and keep them."
         (cons 'title (cdr (assoc 'title video)))))
 
 (defun vidiot-gt--pad-notes (notes)
-  "Return NOTES with empty notes added up to `vidiot-gt-user-columns'."
-  (append notes (make-list (max 0 (- vidiot-gt-user-columns (length notes))) "")))
+  "Return NOTES with empty notes added up to the number of user columns."
+  (append notes (make-list (max 0 (- (vidiot-gt--user-column-count) (length notes))) "")))
 
 (defun vidiot-gt--row-to-string (row &optional fields)
   "Convert table ROW alist to org table row string, its cells FIELDS.
 FIELDS defaults to the format for its kind of table: a summary row is
 one with a keyword.  A field the row does not have is an empty cell;
-the notes are padded to `vidiot-gt-user-columns' columns."
+the notes are padded to the number of user columns."
   (let* ((summary (assoc 'keyword row))
          (get (lambda (key) (cdr (assoc key row)))))
     (concat "| "
@@ -1040,14 +1062,14 @@ playlist)."
             (cdr (assoc 'notes row))))
 
 (defun vidiot-gt--check-note-columns (rows label)
-  "Signal `user-error' when ROWS have more notes than `vidiot-gt-user-columns'.
+  "Signal `user-error' when ROWS have more notes than there are user columns.
 LABEL names their table in the message."
   (let ((widest (seq-reduce (lambda (most row)
                               (max most (length (cdr (assoc 'notes row)))))
                             rows 0)))
-    (when (> widest vidiot-gt-user-columns)
-      (user-error "vidiot-gt: %s: the table has %d note columns, but vidiot-gt-user-columns is %d; raise it, or remove the extra columns"
-                  label widest vidiot-gt-user-columns))))
+    (when (> widest (vidiot-gt--user-column-count))
+      (user-error "vidiot-gt: %s: the table has %d note columns, but vidiot-gt-user-column-names has %d; add names, or remove the extra columns"
+                  label widest (vidiot-gt--user-column-count)))))
 
 (defun vidiot-gt--row-index-value (row)
   "Return ROW's index as a number for sorting.
@@ -2422,7 +2444,7 @@ table BOUNDS and its ROWS.  Malformed directives are skipped."
                  (vidiot-gt--directive-regexp) (car scope) (cdr scope)))))
 
 (defun vidiot-gt--row-notes (row)
-  "Return ROW's notes, padded to `vidiot-gt-user-columns'."
+  "Return ROW's notes, padded to the number of user columns."
   (vidiot-gt--pad-notes (cdr (assoc 'notes row))))
 
 (defun vidiot-gt--with-notes (row notes)
@@ -2505,7 +2527,7 @@ Return the summary's annotated rows paired with their status (see
 (defun vidiot-gt--check-summary-note-columns (rows sources)
   "Signal `user-error' unless summary ROWS and SOURCES fit the note columns.
 A summary copies its lists' rows and writes notes into them, so one
-list with more note columns than `vidiot-gt-user-columns' stops the
+list with more note columns than `vidiot-gt-user-column-names' stops the
 summary before anything is written."
   (vidiot-gt--check-note-columns rows "the summary")
   (mapc (lambda (source)
