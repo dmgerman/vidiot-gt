@@ -1858,7 +1858,9 @@ HEADER, when given, are the headings to write."
     (goto-char (point-min))
     (when (org-at-table-p)
       (org-table-align))
-    (buffer-string)))
+    ;; The text only: Org's alignment puts display properties on the
+    ;; table (Org 10), computed for this buffer, not the user's.
+    (buffer-substring-no-properties (point-min) (point-max))))
 
 (defun vidiot-gt--line-cells ()
   "Return the cells of the table line at point, as (TEXT START BAR).

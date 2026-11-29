@@ -4088,6 +4088,25 @@ do not sort above newer videos; their status is kept."
                                                   (vidiot-gt-test--parsed-rows))))
                      "0")))))
 
+;;; Tables are written as plain text
+
+(ert-deftest vidiot-gt-test/aligned-table-has-no-text-properties ()
+  "The table text carries no properties: Org's alignment in the temporary
+buffer (display spaces in Org 10) must not travel into the user's buffer."
+  (let ((text (vidiot-gt--aligned-table
+               (list (vidiot-gt-test--mkrow "0" "" "" "v1" "one")))))
+    (should (equal (object-intervals text) nil))))
+
+(ert-deftest vidiot-gt-test/written-table-has-no-display-properties ()
+  "A table written into a buffer has no display properties from vidiot-gt."
+  (vidiot-gt-test--with-live nil
+    (with-temp-buffer
+      (org-mode)
+      (insert "#+VIDIOT-GT_LIST: https://www.youtube.com/@x :channel-id=UCx\n")
+      (goto-char (point-min))
+      (vidiot-gt-update-at-point)
+      (should-not (text-property-not-all (point-min) (point-max) 'display nil)))))
+
 ;;; Fixture: a real org file's playlist section
 
 (defconst vidiot-gt-test--fixture
