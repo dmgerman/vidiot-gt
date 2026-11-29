@@ -369,12 +369,11 @@ Add ‘:since’ to bound how far back the search goes.
 
    *Fetching cost*
 
-   Videos arrive 50 per request, and durations for those 50 cost one
-more request -- roughly one request per 25 videos, each costing one unit
-of the 10,000-unit daily API quota.  Fetching a 20,000-video channel in
-full is therefore about 800 requests.  That is slow rather than
-expensive: it stays well inside the daily quota, but takes a while, and
-Emacs is blocked for the duration.
+   Videos arrive 50 per request, and the durations (and types) of the
+new ones among those 50 cost one more request.  Fetching a 20,000-video
+channel in full is therefore up to about 800 requests: slow, though it
+runs in the background, and a real share of the daily quota.  The usual
+costs are much lower; see _API Quota_.
 
    ‘:newest’ and ‘:since’ reduce the number of requests.  Pages arrive
 newest-first, so fetching stops as soon as ‘:newest’ has enough videos,
@@ -938,16 +937,47 @@ File: vidiot-gt.info,  Node: API Quota,  Next: Troubleshooting,  Prev: Requireme
 API Quota
 *********
 
-The YouTube Data API has a daily quota limit.  Each update operation
-uses:
+Every request to the YouTube Data API costs one unit of your daily
+quota, 10,000 units by default.  vidiot-gt makes three kinds:
 
-   • 1 quota unit per 50 videos (playlistItems call)
-   • 1 quota unit per video details batch (videos call)
+   • a _channel lookup_, once per channel URL: the first update finds
+     the channel's ID and writes it on the line (‘:channel-id’), so
+     later updates skip it;
+   • a _page_ of up to 50 videos of the playlist;
+   • a _details_ request for the durations and types of the new videos
+     on a page (none when a page has nothing new).
 
-   The default daily quota is 10,000 units, which is sufficient for most
-use cases -- roughly one unit per 25 videos fetched.  On very large
-channels, prefer ‘:newest’ or ‘:since’, which stop fetching early; see
-*Fetching cost* above.
+   What updates cost, measured (2026-11-29) on three lists: Sacha Chua's
+channel with ‘:newest=30’, NFL highlights (‘:match=Highlights
+:newest=15’, a channel posting more than 50 videos a day) and an
+ordinary playlist of about 120 videos:
+
+Update of the three lists   Requests   Lookups   Pages   Details
+-------------------------------------------------------------------
+First update                16         2         7       7
+Refresh, nothing new        6          0         6       0
+‘C-u’ full scrape           14         0         7       7
+
+   • A refresh costs one page per channel list (two for a channel that
+     posts more than 50 videos a day), plus details only for new videos.
+   • An ordinary playlist is not in date order, so every page of it is
+     fetched on every update; only its details are saved.
+   • A summary costs nothing: it reads the tables already there.
+
+   So normal use is far inside the quota: refreshing 100 channel lists
+costs about 100 to 200 units, 1 to 2% of the day.  What can use a real
+share:
+
+   • *A full scrape of a huge channel without ‘:newest’ or ‘:since’.*  A
+     20,000-video channel is about 400 pages and as many details, up to
+     800 units each time.  Always limit such a list, for example
+     ‘:newest=20’.
+   • *‘C-u’ full scrapes of many lists.*  Each costs as much as a first
+     update, so ‘C-u M-x vidiot-gt-update-all’ on a large buffer costs
+     far more than a refresh.
+
+   ‘:newest’ combined with a ‘:match’ that few videos satisfy may still
+fetch many pages before finding ‘N’ matches; see _Fetching cost_.
 
 
 File: vidiot-gt.info,  Node: Troubleshooting,  Next: Info manual,  Prev: API Quota,  Up: Top
@@ -1041,33 +1071,33 @@ Node: 2 Install the Package7175
 Node: 3 Configure API Key7461
 Node: Usage8887
 Node: 1 Add Playlist References9225
-Node: 2 Generate/Update Tables18029
-Node: 3 Add Manual Notes21072
-Node: 4 Update Behavior21690
-Node: 5 Summaries25010
-Node: Table Format28345
-Node: Status30078
-Node: Choosing the columns31132
-Node: Headings33101
-Node: Subtitle Files34738
-Node: Configuration36591
-Node: API Key36921
-Node: Max Results Per Request37076
-Node: Directive Prefix37295
-Node: Note Columns37698
-Node: Table Formats38852
-Node: Summary Directive39199
-Node: Background Updates39429
-Node: Scrape Margin39734
-Node: Authinfo Lookup Coordinates40117
-Node: Requirements40550
-Node: API Quota40765
-Node: Troubleshooting41317
-Node: ``YouTube API key not set''41541
-Node: ``YouTube API error ...''42036
-Node: Table not updating42437
-Node: Info manual42751
-Node: License43457
+Node: 2 Generate/Update Tables17968
+Node: 3 Add Manual Notes21011
+Node: 4 Update Behavior21629
+Node: 5 Summaries24949
+Node: Table Format28284
+Node: Status30017
+Node: Choosing the columns31071
+Node: Headings33040
+Node: Subtitle Files34677
+Node: Configuration36530
+Node: API Key36860
+Node: Max Results Per Request37015
+Node: Directive Prefix37234
+Node: Note Columns37637
+Node: Table Formats38791
+Node: Summary Directive39138
+Node: Background Updates39368
+Node: Scrape Margin39673
+Node: Authinfo Lookup Coordinates40056
+Node: Requirements40489
+Node: API Quota40704
+Node: Troubleshooting42937
+Node: ``YouTube API key not set''43161
+Node: ``YouTube API error ...''43656
+Node: Table not updating44057
+Node: Info manual44371
+Node: License45077
 
 End Tag Table
 

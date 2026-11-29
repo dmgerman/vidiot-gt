@@ -275,12 +275,11 @@ Add =:since= to bound how far back the search goes.
 
 *Fetching cost*
 
-Videos arrive 50 per request, and durations for those 50 cost one
-more request --- roughly one request per 25 videos, each costing one
-unit of the 10,000-unit daily API quota.  Fetching a 20,000-video
-channel in full is therefore about 800 requests.  That is slow rather
-than expensive: it stays well inside the daily quota, but takes a
-while, and Emacs is blocked for the duration.
+Videos arrive 50 per request, and the durations (and types) of the new
+ones among those 50 cost one more request.  Fetching a 20,000-video
+channel in full is therefore up to about 800 requests: slow, though it
+runs in the background, and a real share of the daily quota.  The
+usual costs are much lower; see /API Quota/.
 
 =:newest= and =:since= reduce the number of requests.  Pages arrive
 newest-first, so fetching stops as soon as =:newest= has enough
@@ -784,16 +783,47 @@ machine will do.
 
 * API Quota
 
-The YouTube Data API has a daily quota limit.  Each update operation
-uses:
+Every request to the YouTube Data API costs one unit of your daily
+quota, 10,000 units by default.  vidiot-gt makes three kinds:
 
-- 1 quota unit per 50 videos (playlistItems call)
-- 1 quota unit per video details batch (videos call)
+- a /channel lookup/, once per channel URL: the first update finds the
+  channel's ID and writes it on the line (=:channel-id=), so later
+  updates skip it;
+- a /page/ of up to 50 videos of the playlist;
+- a /details/ request for the durations and types of the new videos
+  on a page (none when a page has nothing new).
 
-The default daily quota is 10,000 units, which is sufficient for most
-use cases --- roughly one unit per 25 videos fetched.  On very large
-channels, prefer =:newest= or =:since=, which stop fetching early; see
-*Fetching cost* above.
+What updates cost, measured (2026-11-29) on three lists: Sacha Chua's
+channel with =:newest=30=, NFL highlights (=:match=Highlights
+:newest=15=, a channel posting more than 50 videos a day) and an
+ordinary playlist of about 120 videos:
+
+| Update of the three lists       | Requests | Lookups | Pages | Details |
+|---------------------------------+----------+---------+-------+---------|
+| First update                    |       16 |       2 |     7 |       7 |
+| Refresh, nothing new            |        6 |       0 |     6 |       0 |
+| =C-u= full scrape               |       14 |       0 |     7 |       7 |
+
+- A refresh costs one page per channel list (two for a channel that
+  posts more than 50 videos a day), plus details only for new videos.
+- An ordinary playlist is not in date order, so every page of it is
+  fetched on every update; only its details are saved.
+- A summary costs nothing: it reads the tables already there.
+
+So normal use is far inside the quota: refreshing 100 channel lists
+costs about 100 to 200 units, 1 to 2% of the day.  What can use a
+real share:
+
+- *A full scrape of a huge channel without =:newest= or =:since=.*  A
+  20,000-video channel is about 400 pages and as many details, up to
+  800 units each time.  Always limit such a list, for example
+  =:newest=20=.
+- *=C-u= full scrapes of many lists.*  Each costs as much as a first
+  update, so =C-u M-x vidiot-gt-update-all= on a large buffer costs
+  far more than a refresh.
+
+=:newest= combined with a =:match= that few videos satisfy may still
+fetch many pages before finding =N= matches; see /Fetching cost/.
 
 * Troubleshooting
 
