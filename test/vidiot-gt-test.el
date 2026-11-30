@@ -4137,6 +4137,297 @@ buffer (display spaces in Org 10) must not travel into the user's buffer."
         (should (equal (cdr (assoc 'published (car (vidiot-gt-test--parsed-rows))))
                        "2026-11-30"))))))
 
+;;; The subscriptions table
+
+(defconst vidiot-gt-test--channels
+  '((:title "Alpha Channel" :handle "@alpha" :url "https://www.youtube.com/@alpha"
+     :subscribers "1.2K subscribers" :description "About alpha.")
+    (:title "Beta" :handle "@beta" :url "https://www.youtube.com/@beta"
+     :subscribers "3K subscribers" :description "Beta things.\nSecond line."))
+  "Two subscribed channels, as a subscription reader gives them.")
+
+(defun vidiot-gt-test--subscriptions-responder (&optional failing-feed)
+  "Return a responder for the channel lookups and details of @alpha and @beta.
+@alpha is UCalpha, @beta UCbeta.  FAILING-FEED is a channel ID whose
+feed fails."
+  (lambda (url)
+    (cond
+     ((string-match "/channels.*forHandle=%40\\([^&]+\\)" url)
+      `((items . (((id . ,(concat "UC" (match-string 1 url)))
+                   (contentDetails . ((relatedPlaylists
+                                       . ((uploads . ,(concat "UU" (match-string 1 url))))))))))))
+     ((string-match "/channels.*[?&]id=\\([^&]+\\)" url)
+      `((items . ,(mapcar (lambda (id)
+                            `((id . ,id)
+                              (snippet . ((title . ,(concat "Title " id))
+                                          (description . ,(concat "Long description of " id
+                                                                  " that goes on.\nAnd more."))))
+                              (statistics . ((videoCount . "42") (subscriberCount . "1500")))))
+                          (split-string (url-unhex-string (match-string 1 url)) ",")))))
+     ((string-match "/feeds/videos.xml\\?channel_id=\\(.+\\)" url)
+      (let ((id (match-string 1 url)))
+        (when (equal id failing-feed) (error "Feed unavailable"))
+        (list :published "2026-11-29T20:00:00+00:00" :title (concat "Latest of " id))))
+     (t (error "vidiot-gt-test: unexpected URL %s" url)))))
+
+(defmacro vidiot-gt-test--with-subscriptions (reader &rest body)
+  "Run BODY with the API and feeds answered synchronously, READER as the reader."
+  (declare (indent 1))
+  `(let* ((requests nil)
+          (responder (vidiot-gt-test--subscriptions-responder failing-feed))
+          (vidiot-gt-subscriptions-reader ,reader)
+          (vidiot-gt--time-zone "UTC0"))
+     (cl-letf (((symbol-function 'vidiot-gt--async-p) (lambda () nil))
+               ((symbol-function 'vidiot-gt--get-api-key) (lambda () "FAKE"))
+               ((symbol-function 'vidiot-gt--now) (lambda () "2026-11-30T09:00:00+09:00"))
+               ((symbol-function 'vidiot-gt--fetch-json)
+                (lambda (url) (push url requests) (funcall responder url)))
+               ((symbol-function 'vidiot-gt--fetch-feed)
+                (lambda (url) (push url requests) (funcall responder url))))
+       ,@body)))
+
+(defun vidiot-gt-test--reader-of (channels)
+  "Return a subscription reader that gives CHANNELS."
+  (lambda (callback) (funcall callback channels)))
+
+(defun vidiot-gt-test--subscription-rows ()
+  "Return the rows of the subscriptions table, as alists by column name."
+  (save-excursion
+    (goto-char (point-min))
+    (re-search-forward "^#\\+VIDIOT-GT_SUBSCRIPTIONS:")
+    (cdr (vidiot-gt--subscriptions-table-at-directive))))
+
+(defun vidiot-gt-test--subscription (handle)
+  "Return the subscriptions row for HANDLE."
+  (seq-find (lambda (r) (equal (cdr (assoc 'handle r)) handle))
+            (vidiot-gt-test--subscription-rows)))
+
+(ert-deftest vidiot-gt-test/subscriptions-first-update ()
+  "C-u reads the subscriptions; the update looks each channel up once and
+fills the details and the latest upload."
+  (let ((failing-feed nil))
+    (vidiot-gt-test--with-subscriptions (vidiot-gt-test--reader-of vidiot-gt-test--channels)
+      (with-temp-buffer
+        (org-mode)
+        (insert "#+VIDIOT-GT_SUBSCRIPTIONS:\n")
+        (goto-char (point-min))
+        (vidiot-gt-update-at-point '(4))
+        (should (equal (vidiot-gt-test--header-cells)
+                       '("channel" "keyword" "notes" "videos" "description" "last" "latest"
+                         "subscribers" "channel-id")))
+        (let ((alpha (vidiot-gt-test--subscription "@alpha")))
+          (should (equal (cdr (assoc 'channel-id alpha)) "UCalpha"))
+          (should (equal (cdr (assoc 'title alpha)) "Alpha Channel"))
+          (should (equal (cdr (assoc 'url alpha)) "https://www.youtube.com/@alpha"))
+          (should (equal (cdr (assoc 'videos alpha)) "42"))
+          (should (equal (cdr (assoc 'subscribers alpha)) "1500"))
+          (should (equal (cdr (assoc 'last alpha)) "2026-11-29"))
+          (should (equal (cdr (assoc 'latest alpha)) "Latest of UCalpha"))
+          ;; One line, cut to `vidiot-gt-subscriptions-width' (40).
+          (should (equal (cdr (assoc 'description alpha))
+                         "Long description of UCalpha that goes o…")))
+        (should (string-match-p "^#\\+VIDIOT-GT_SUBSCRIPTIONS: :scraped=2026-11-30T09:00:00\\+09:00$"
+                                (vidiot-gt-test--first-line)))))))
+
+(ert-deftest vidiot-gt-test/subscriptions-key-lookup-keeps-the-line ()
+  "Looking up the API key may change the match data (authinfo does);
+the update still reads its own line."
+  (let ((failing-feed nil))
+    (vidiot-gt-test--with-subscriptions (vidiot-gt-test--reader-of vidiot-gt-test--channels)
+      (cl-letf (((symbol-function 'vidiot-gt--get-api-key)
+                 (lambda () (string-match "\\(x\\)?y" "y") "FAKE")))
+        (with-temp-buffer
+          (org-mode)
+          (insert "#+VIDIOT-GT_SUBSCRIPTIONS:\n")
+          (goto-char (point-min))
+          (vidiot-gt-update-at-point '(4))
+          (should (vidiot-gt-test--subscription "@alpha")))))))
+
+(ert-deftest vidiot-gt-test/subscriptions-relative-links ()
+  "A reader may give a channel's link as it appears in the page (/@name);
+the table links to the full address."
+  (let ((failing-feed nil))
+    (vidiot-gt-test--with-subscriptions
+        (vidiot-gt-test--reader-of
+         (mapcar (lambda (c) (append (list :url (concat "/" (plist-get c :handle))) c))
+                 vidiot-gt-test--channels))
+      (with-temp-buffer
+        (org-mode)
+        (insert "#+VIDIOT-GT_SUBSCRIPTIONS:\n")
+        (goto-char (point-min))
+        (vidiot-gt-update-at-point '(4))
+        (should (equal (cdr (assoc 'url (vidiot-gt-test--subscription "@alpha")))
+                       "https://www.youtube.com/@alpha"))))))
+
+(ert-deftest vidiot-gt-test/subscriptions-lookups-skip-without-recursion ()
+  "Rows that already have a channel ID are passed over without a request
+and without nesting a call per row, however many there are."
+  (let* ((rows (mapcar (lambda (n) `((handle . ,(format "@c%d" n))
+                                     (channel-id . ,(format "UC%d" n))))
+                       (number-sequence 1 5000)))
+         (result nil))
+    (vidiot-gt--subscriptions-lookups
+     rows nil
+     (lambda (&rest _) (error "No lookup is needed"))
+     (lambda (done) (setq result done)))
+    (should (equal result rows))))
+
+(ert-deftest vidiot-gt-test/subscription-handle-of-relative-link ()
+  "A row whose link is relative to the site (/@name) still has a handle."
+  (should (equal (vidiot-gt--subscription-handle "/@alpha") "@alpha"))
+  (should (equal (vidiot-gt--subscription-handle "https://www.youtube.com/@alpha") "@alpha"))
+  (should-not (vidiot-gt--subscription-handle "/watch?v=x")))
+
+(ert-deftest vidiot-gt-test/subscription-handle-not-ascii ()
+  "Handles may be in any script; their links are percent-encoded."
+  (should (equal (vidiot-gt--subscription-handle
+                  "https://www.youtube.com/@%E3%81%97%E3%81%AE%E3%81%9B%E3%82%93%E3%81%9B%E3%81%84")
+                 "@しのせんせい"))
+  (should (equal (vidiot-gt--subscription-handle "/@竹中大工道具館-d4k") "@竹中大工道具館-d4k"))
+  (should (equal (vidiot-gt--subscription-handle "https://www.youtube.com/@alpha/videos")
+                 "@alpha")))
+
+(ert-deftest vidiot-gt-test/subscriptions-error-at-start-leaves-no-job ()
+  "When starting a background update fails, its line is not left marked
+as updating."
+  (let ((failing-feed nil))
+    (vidiot-gt-test--with-subscriptions (lambda (_callback) (error "Reader failed"))
+      (cl-letf (((symbol-function 'vidiot-gt--async-p) (lambda () t)))
+        (with-temp-buffer
+          (org-mode)
+          (insert "#+VIDIOT-GT_SUBSCRIPTIONS:\n")
+          (goto-char (point-min))
+          (should-error (vidiot-gt-update-at-point '(4)))
+          (should-not (seq-find (lambda (o) (overlay-get o 'vidiot-gt-job))
+                                (overlays-in (point-min) (point-max)))))))))
+
+(ert-deftest vidiot-gt-test/subscriptions-narrow-cells ()
+  "Channel names, descriptions and latest titles are cut to
+`vidiot-gt-subscriptions-width' screen columns; wide characters count
+twice."
+  (let ((vidiot-gt-subscriptions-width 10))
+    (let ((cells (vidiot-gt--subscription-cells
+                  `((title . "A very long channel name") (url . "https://www.youtube.com/@a")
+                    (keyword . "") (notes . nil) (last . "") (videos . "") (subscribers . "")
+                    (channel-id . "")
+                    (description . "Short")
+                    (latest . "日本語のとても長いタイトル")))))
+      (should (equal (car cells) "[[https://www.youtube.com/@a][A very lo…]]"))
+      (should (member "Short" cells))
+      (should (member "日本語の…" cells))
+      (should (seq-every-p (lambda (c) (<= (string-width c) 10))
+                           (list "A very lo…" "日本語の…"))))))
+
+(ert-deftest vidiot-gt-test/subscriptions-own-note-columns ()
+  "A subscriptions table has its own note columns, not those of lists;
+a name of one of its own columns is refused."
+  (let ((vidiot-gt-user-column-names '("a" "b" "c")))
+    (should (equal (vidiot-gt--subscription-columns)
+                   '("channel" "keyword" "notes" "videos" "description" "last" "latest"
+                     "subscribers" "channel-id")))
+    (let ((vidiot-gt-subscriptions-user-column-names '("seen" "notes")))
+      (should (equal (vidiot-gt--subscription-columns)
+                     '("channel" "keyword" "seen" "notes" "videos" "description" "last"
+                       "latest" "subscribers" "channel-id")))
+      (should (equal (vidiot-gt--subscription-cells
+                      '((title . "A") (url . "u") (notes . ("x"))))
+                     '("[[u][A]]" "" "x" "" "" "" "" "" "" ""))))
+    (let ((vidiot-gt-subscriptions-user-column-names '("videos")))
+      (should-error (vidiot-gt--subscription-columns) :type 'user-error))))
+
+(ert-deftest vidiot-gt-test/subscriptions-update-without-prefix ()
+  "Without C-u the reader is not called, and channels with an ID are not
+looked up again: one details request and the feeds."
+  (let ((failing-feed nil))
+    (vidiot-gt-test--with-subscriptions (lambda (_cb) (error "should not be called"))
+      (with-temp-buffer
+        (org-mode)
+        (insert "#+VIDIOT-GT_SUBSCRIPTIONS:\n"
+                "| channel | keyword | notes | videos | description | last | latest | subscribers | channel-id |\n"
+                "|-\n"
+                "| [[https://www.youtube.com/@alpha][Alpha Channel]] | emacs | good |  |  |  |  |  | UCalpha |\n")
+        (goto-char (point-min))
+        (vidiot-gt-update-at-point)
+        (should-not (seq-some (lambda (u) (string-match-p "forHandle" u)) requests))
+        (should (= (seq-count (lambda (u) (string-match-p "/channels" u)) requests) 1))
+        (let ((alpha (vidiot-gt-test--subscription "@alpha")))
+          (should (equal (cdr (assoc 'keyword alpha)) "emacs"))
+          (should (equal (cdr (assoc 'notes alpha)) '("good")))
+          (should (equal (cdr (assoc 'videos alpha)) "42")))))))
+
+(ert-deftest vidiot-gt-test/subscriptions-merge ()
+  "A new subscription is added, a lost one is marked (not deleted), and one
+that comes back loses its mark; marks and notes are kept."
+  (let ((failing-feed nil))
+    (vidiot-gt-test--with-subscriptions
+        (vidiot-gt-test--reader-of (list (cadr vidiot-gt-test--channels)))
+      (with-temp-buffer
+        (org-mode)
+        (insert "#+VIDIOT-GT_SUBSCRIPTIONS:\n"
+                "| channel | keyword | notes | videos | description | last | latest | subscribers | channel-id |\n"
+                "|-\n"
+                "| [[https://www.youtube.com/@alpha][Alpha Channel]] | emacs | good |  |  |  |  |  | UCalpha |\n")
+        (goto-char (point-min))
+        (vidiot-gt-update-at-point '(4))
+        (let ((alpha (vidiot-gt-test--subscription "@alpha")))
+          (should (equal (cdr (assoc 'keyword alpha)) "emacs"))
+          (should (cdr (assoc 'gone alpha)))
+          (should (equal (cdr (assoc 'notes alpha)) '("good"))))
+        (should (vidiot-gt-test--subscription "@beta"))
+        ;; Alpha comes back.
+        (let ((vidiot-gt-subscriptions-reader (vidiot-gt-test--reader-of vidiot-gt-test--channels)))
+          (goto-char (point-min))
+          (vidiot-gt-update-at-point '(4))
+          (should-not (cdr (assoc 'gone (vidiot-gt-test--subscription "@alpha")))))))))
+
+(ert-deftest vidiot-gt-test/subscriptions-prefix-without-reader ()
+  "C-u needs a subscription reader."
+  (let ((failing-feed nil))
+    (vidiot-gt-test--with-subscriptions nil
+      (with-temp-buffer
+        (org-mode)
+        (insert "#+VIDIOT-GT_SUBSCRIPTIONS:\n")
+        (goto-char (point-min))
+        (should-error (vidiot-gt-update-at-point '(4)) :type 'user-error)))))
+
+(ert-deftest vidiot-gt-test/subscriptions-failing-feed-leaves-its-row ()
+  "A feed that fails leaves that channel's latest upload as it was."
+  (let ((failing-feed "UCbeta"))
+    (vidiot-gt-test--with-subscriptions (vidiot-gt-test--reader-of vidiot-gt-test--channels)
+      (with-temp-buffer
+        (org-mode)
+        (insert "#+VIDIOT-GT_SUBSCRIPTIONS:\n")
+        (goto-char (point-min))
+        (vidiot-gt-update-at-point '(4))
+        (should (equal (cdr (assoc 'last (vidiot-gt-test--subscription "@alpha"))) "2026-11-29"))
+        (should (equal (cdr (assoc 'last (vidiot-gt-test--subscription "@beta"))) ""))))))
+
+(ert-deftest vidiot-gt-test/async-subscriptions-match-sync ()
+  "In the background the subscriptions table comes out as it does when blocking."
+  (let* ((failing-feed nil)
+         (sync (vidiot-gt-test--with-subscriptions (vidiot-gt-test--reader-of vidiot-gt-test--channels)
+                 (with-temp-buffer
+                   (org-mode)
+                   (insert "#+VIDIOT-GT_SUBSCRIPTIONS:\n")
+                   (goto-char (point-min))
+                   (vidiot-gt-update-at-point '(4))
+                   (buffer-string)))))
+    (vidiot-gt-test--with-async (vidiot-gt-test--subscriptions-responder nil)
+      (cl-letf (((symbol-function 'vidiot-gt--now) (lambda () "2026-11-30T09:00:00+09:00"))
+                ((symbol-function 'vidiot-gt--fetch-feed-async)
+                 (lambda (url callback errback)
+                   (setq vidiot-gt-test--async-queue
+                         (append vidiot-gt-test--async-queue (list (list url callback errback)))))))
+        (let ((vidiot-gt-subscriptions-reader (vidiot-gt-test--reader-of vidiot-gt-test--channels))
+              (vidiot-gt--time-zone "UTC0"))
+          (with-temp-buffer
+            (org-mode)
+            (insert "#+VIDIOT-GT_SUBSCRIPTIONS:\n")
+            (goto-char (point-min))
+            (vidiot-gt-update-at-point '(4))
+            (vidiot-gt-test--drain)
+            (should (equal (buffer-string) sync))))))))
+
 ;;; Fixture: a real org file's playlist section
 
 (defconst vidiot-gt-test--fixture

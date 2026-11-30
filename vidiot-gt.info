@@ -81,6 +81,7 @@ Usage
 * 3. Add Manual Notes: 3 Add Manual Notes.
 * 4. Update Behavior: 4 Update Behavior.
 * 5. Summaries: 5 Summaries.
+* 6. Subscriptions: 6 Subscriptions.
 
 Table Format
 
@@ -96,6 +97,7 @@ Configuration
 * Note Columns::
 * Table Formats::
 * Summary Directive::
+* Subscriptions Directive::
 * Background Updates::
 * Scrape Margin::
 * Authinfo Lookup Coordinates::
@@ -136,6 +138,8 @@ Features
      of about 800.
    • Works uniformly on individual playlists and on whole channels
      (‘@handle’ URLs are resolved to the channel's uploads playlist).
+   • A table of the channels you subscribe to, with each one's latest
+     upload; see *note 6 Subscriptions::.
    • Cleans up YouTube subtitle (WebVTT) files; see *note Subtitle
      Files::.
 
@@ -226,6 +230,7 @@ Usage
 * 3. Add Manual Notes: 3 Add Manual Notes.
 * 4. Update Behavior: 4 Update Behavior.
 * 5. Summaries: 5 Summaries.
+* 6. Subscriptions: 6 Subscriptions.
 
 
 File: vidiot-gt.info,  Node: 1 Add Playlist References,  Next: 2 Generate/Update Tables,  Up: Usage
@@ -555,7 +560,7 @@ only noticed by a full scrape.
      columns stay sized to their contents.
 
 
-File: vidiot-gt.info,  Node: 5 Summaries,  Prev: 4 Update Behavior,  Up: Usage
+File: vidiot-gt.info,  Node: 5 Summaries,  Next: 6 Subscriptions,  Prev: 4 Update Behavior,  Up: Usage
 
 5. Summaries
 ============
@@ -614,6 +619,52 @@ its notes to its lists, then refreshes those lists, then rebuilds.  ‘M-x
 vidiot-gt-update-all’ does the same for every summary of the buffer:
 notes first, lists next, summaries last.  Each rebuild, notes copied
 included, is one undo step.
+
+
+File: vidiot-gt.info,  Node: 6 Subscriptions,  Prev: 5 Summaries,  Up: Usage
+
+6. Subscriptions
+================
+
+A subscriptions table lists the channels you subscribe to, one row each,
+with its latest upload:
+
+     #+VIDIOT-GT_SUBSCRIPTIONS: :scraped=2026-11-30T09:21:10+09:00
+     | channel          | keyword | notes | videos | description  |       last | latest       | subscribers | channel-id |
+     |------------------+---------+-------+--------+--------------+------------+--------------+-------------+------------|
+     | [[https://www.youtube.com/@alpha][Alpha Channel]]    | emacs   |       |     42 | About alpha. | 2026-11-29 | Latest video |        1500 | UCalpha    |
+
+   • ‘channel’ links to the channel.  ‘keyword’ and the note columns are
+     yours: use ‘keyword’ to sort channels into topics (‘emacs’,
+     ‘cooking’, ...); every update keeps them.  The note columns are
+     ‘vidiot-gt-subscriptions-user-column-names’ (default: one,
+     ‘notes’), separate from those of lists.
+   • ‘last’ and ‘latest’ are the date (local) and title of the newest
+     upload, read from the channel's public feed, which costs no quota.
+     ‘videos’ and ‘subscribers’ are YouTube's counts; ‘description’ is
+     the first line of the channel's description.  The rows are sorted
+     by channel name.
+   • Channel names, descriptions and titles are cut to
+     ‘vidiot-gt-subscriptions-width’ screen columns (40), ending in ‘…’;
+     a wide character, such as a Japanese one, counts as two.
+   • _Reading the subscriptions_.  The YouTube API cannot list your
+     subscriptions without signing in, so vidiot-gt does not read them
+     itself: ‘vidiot-gt-subscriptions-reader’ is a function, set by
+     another package, that does (from your browser, for example).  It is
+     called with one argument, a function to call with the channels: a
+     list of plists with ‘:title’, ‘:handle’ (‘@name’), ‘:url’ (full, or
+     relative to the site such as ‘/@name’), ‘:subscribers’ and
+     ‘:description’.
+   • _Updating_.  ‘C-c C-c’ or ‘M-x vidiot-gt-update-at-point’ on the
+     line refreshes the channels already in the table.  With ‘C-u’ it
+     first reads the subscriptions: new channels are added, and a
+     channel you no longer subscribe to is kept, marked with ‘⚠’, so its
+     keyword and notes are not lost; delete its row when you are done
+     with it.  A channel's ID is looked up once (one request each, kept
+     in ‘channel-id’); after that an update costs one request per 50
+     channels.  It runs in the background like a list, and writes
+     ‘:scraped’ when it is done.  ‘M-x vidiot-gt-update-all’ leaves
+     subscriptions tables alone.
 
 
 File: vidiot-gt.info,  Node: Table Format,  Next: Subtitle Files,  Prev: Usage,  Up: Top
@@ -818,6 +869,7 @@ Configuration
 * Note Columns::
 * Table Formats::
 * Summary Directive::
+* Subscriptions Directive::
 * Background Updates::
 * Scrape Margin::
 * Authinfo Lookup Coordinates::
@@ -886,7 +938,7 @@ See _Choosing the columns_ under _Table Format_.
      (setq vidiot-gt-summary-format "%s %k %S %n %t %l %d %v %T")  ; Default
 
 
-File: vidiot-gt.info,  Node: Summary Directive,  Next: Background Updates,  Prev: Table Formats,  Up: Configuration
+File: vidiot-gt.info,  Node: Summary Directive,  Next: Subscriptions Directive,  Prev: Table Formats,  Up: Configuration
 
 Summary Directive
 =================
@@ -894,7 +946,17 @@ Summary Directive
      (setq vidiot-gt-summary-directive "#+VIDIOT-GT_SUMMARY")  ; Default
 
 
-File: vidiot-gt.info,  Node: Background Updates,  Next: Scrape Margin,  Prev: Summary Directive,  Up: Configuration
+File: vidiot-gt.info,  Node: Subscriptions Directive,  Next: Background Updates,  Prev: Summary Directive,  Up: Configuration
+
+Subscriptions Directive
+=======================
+
+     (setq vidiot-gt-subscriptions-directive "#+VIDIOT-GT_SUBSCRIPTIONS")  ; Default
+     (setq vidiot-gt-subscriptions-width 40)  ; Default: widest name, description or title
+     (setq vidiot-gt-subscriptions-user-column-names '("notes"))  ; Default: your columns
+
+
+File: vidiot-gt.info,  Node: Background Updates,  Next: Scrape Margin,  Prev: Subscriptions Directive,  Up: Configuration
 
 Background Updates
 ==================
@@ -1070,40 +1132,42 @@ option) any later version.  See ‘LICENSE’ for details.
 
 Tag Table:
 Node: Top219
-Node: Features4763
-Node: Installation6528
-Node: 1 Get a YouTube API Key6798
-Node: 2 Install the Package7175
-Node: 3 Configure API Key7461
-Node: Usage8887
-Node: 1 Add Playlist References9225
-Node: 2 Generate/Update Tables17968
-Node: 3 Add Manual Notes21011
-Node: 4 Update Behavior21629
-Node: 5 Summaries24949
-Node: Table Format28284
-Node: Status30017
-Node: Choosing the columns31384
-Node: Headings33353
-Node: Subtitle Files34990
-Node: Configuration36843
-Node: API Key37173
-Node: Max Results Per Request37328
-Node: Directive Prefix37547
-Node: Note Columns37950
-Node: Table Formats39104
-Node: Summary Directive39451
-Node: Background Updates39681
-Node: Scrape Margin39986
-Node: Authinfo Lookup Coordinates40369
-Node: Requirements40802
-Node: API Quota41017
-Node: Troubleshooting43250
-Node: ``YouTube API key not set''43474
-Node: ``YouTube API error ...''43969
-Node: Table not updating44370
-Node: Info manual44684
-Node: License45390
+Node: Features4828
+Node: Installation6707
+Node: 1 Get a YouTube API Key6977
+Node: 2 Install the Package7354
+Node: 3 Configure API Key7640
+Node: Usage9066
+Node: 1 Add Playlist References9441
+Node: 2 Generate/Update Tables18184
+Node: 3 Add Manual Notes21227
+Node: 4 Update Behavior21845
+Node: 5 Summaries25165
+Node: 6 Subscriptions28524
+Node: Table Format31319
+Node: Status33052
+Node: Choosing the columns34419
+Node: Headings36388
+Node: Subtitle Files38025
+Node: Configuration39878
+Node: API Key40236
+Node: Max Results Per Request40391
+Node: Directive Prefix40610
+Node: Note Columns41013
+Node: Table Formats42167
+Node: Summary Directive42514
+Node: Subscriptions Directive42749
+Node: Background Updates43194
+Node: Scrape Margin43505
+Node: Authinfo Lookup Coordinates43888
+Node: Requirements44321
+Node: API Quota44536
+Node: Troubleshooting46769
+Node: ``YouTube API key not set''46993
+Node: ``YouTube API error ...''47488
+Node: Table not updating47889
+Node: Info manual48203
+Node: License48909
 
 End Tag Table
 

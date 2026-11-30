@@ -24,6 +24,10 @@ trailers.  Approval to commit is not approval to push.
 - Fetches in the background (at most 4 lists at once); `vidiot-gt-cancel`
 - Summaries (`#+VIDIOT-GT_SUMMARY:`): the newest rows of the buffer's
   lists in one table, linked back; notes flow back to the lists
+- Subscriptions (`#+VIDIOT-GT_SUBSCRIPTIONS:`): one row per subscribed
+  channel, with a user `keyword` column and the latest upload from the
+  channel's RSS feed; the list itself comes from
+  `vidiot-gt-subscriptions-reader` (set by another package)
 - Keeps annotated rows that leave the fetch, with the index they had
 - Five directive filters: `:offset`, `:newest`, `:min-length`,
   `:since`, `:match`
@@ -278,6 +282,50 @@ also take `:name` (type `text`), their name in summaries.
   after the lists; in the background each summary is a `waiting` job
   of the batch (`vidiot-gt--wait-summary`), rebuilt by
   `vidiot-gt--batch-advance` when no list is queued or running.
+
+### Subscriptions
+
+`#+VIDIOT-GT_SUBSCRIPTIONS:` (`vidiot-gt-subscriptions-directive`),
+dispatched by `vidiot-gt--update-directive` to
+`vidiot-gt--update-subscriptions`.  `vidiot-gt-update-all` does not
+touch it.
+
+- Columns (`vidiot-gt--subscription-columns`): channel, keyword, the
+  note columns, videos, description, last, latest, subscribers,
+  channel-id.  No status column (user, 2026-11-30).  The note columns
+  are `vidiot-gt-subscriptions-user-column-names` (default
+  `("notes")`), checked by `vidiot-gt--subscription-user-columns`;
+  they are read with `vidiot-gt--notes-by-name` given those names, so
+  a row's `notes` is a list as in lists.  Channel name,
+  description and latest title are cut to
+  `vidiot-gt-subscriptions-width` screen columns by
+  `vidiot-gt--narrow` (`truncate-string-to-width`, so wide characters
+  count twice) when the cells are written.  A row is an alist
+  (`vidiot-gt--subscription-row`); `handle` comes from the channel
+  link (`vidiot-gt--subscription-handle`: absolute or `/@name`,
+  percent-decoded, any script) and is the key rows are matched on,
+  case-insensitively.
+- `vidiot-gt-subscriptions-reader` is nil here; browser-gt sets it
+  (bead emacs-7q7).  vidiot-gt must not depend on browser-gt.  `C-u`
+  without a reader is a `user-error`.
+- `vidiot-gt--subscriptions-merge`: refreshes title and link
+  (`vidiot-gt--channel-url` makes `/@name` absolute), marks rows not
+  read `gone` (`⚠` before the link), adds new channels.
+- Details: channel IDs looked up once from the handle, then
+  `channels?part=snippet,statistics` in batches of 50, then the RSS
+  feed per channel (`vidiot-gt--read-feed-response`, no quota).
+  Sync: `vidiot-gt--subscriptions-details-sync`; async:
+  `vidiot-gt--subscriptions-details-async`, a CPS chain
+  (`-lookups`, `-batches`, `-feeds`) that carries on past failures.
+  `-lookups` passes over rows that need no lookup in one step: one
+  call per row overflowed `max-lisp-eval-depth` at 259 rows.
+- The async job is an overlay like a list's; an error while starting
+  (the reader, say) deletes it and re-signals.
+- `vidiot-gt--write-subscriptions` re-reads keyword and notes
+  from the table at write time, so edits made during the fetch stay;
+  writes `:scraped`; one undo step.
+- The body is read from the match data before
+  `vidiot-gt--require-api-key`: authinfo lookups clobber it.
 
 ### Note Columns
 

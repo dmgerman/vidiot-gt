@@ -67,6 +67,8 @@ while allowing you to update the playlist.
   of about 800.
 - Works uniformly on individual playlists and on whole channels
   (=@handle= URLs are resolved to the channel's uploads playlist).
+- A table of the channels you subscribe to, with each one's latest
+  upload; see [[*6. Subscriptions]].
 - Cleans up YouTube subtitle (WebVTT) files; see [[*Subtitle Files]].
 
 * Installation
@@ -516,6 +518,50 @@ rebuilds.  =M-x vidiot-gt-update-all= does the same for every summary
 of the buffer: notes first, lists next, summaries last.  Each rebuild,
 notes copied included, is one undo step.
 
+** 6. Subscriptions
+
+A subscriptions table lists the channels you subscribe to, one row
+each, with its latest upload:
+
+#+begin_src org
+,#+VIDIOT-GT_SUBSCRIPTIONS: :scraped=2026-11-30T09:21:10+09:00
+| channel          | keyword | notes | videos | description  |       last | latest       | subscribers | channel-id |
+|------------------+---------+-------+--------+--------------+------------+--------------+-------------+------------|
+| [[https://www.youtube.com/@alpha][Alpha Channel]]    | emacs   |       |     42 | About alpha. | 2026-11-29 | Latest video |        1500 | UCalpha    |
+#+end_src
+
+- =channel= links to the channel.  =keyword= and the note columns
+  are yours: use =keyword= to sort channels into topics (=emacs=,
+  =cooking=, ...); every update keeps them.  The note columns are
+  =vidiot-gt-subscriptions-user-column-names= (default: one, =notes=),
+  separate from those of lists.
+- =last= and =latest= are the date (local) and title of the newest
+  upload, read from the channel's public feed, which costs no quota.
+  =videos= and =subscribers= are YouTube's counts; =description= is
+  the first line of the channel's description.  The rows are sorted
+  by channel name.
+- Channel names, descriptions and titles are cut to
+  =vidiot-gt-subscriptions-width= screen columns (40), ending in =…=;
+  a wide character, such as a Japanese one, counts as two.
+- /Reading the subscriptions/.  The YouTube API cannot list your
+  subscriptions without signing in, so vidiot-gt does not read them
+  itself: =vidiot-gt-subscriptions-reader= is a function, set by
+  another package, that does (from your browser, for example).  It is
+  called with one argument, a function to call with the channels: a
+  list of plists with =:title=, =:handle= (=@name=), =:url= (full, or
+  relative to the site such as =/@name=), =:subscribers= and
+  =:description=.
+- /Updating/.  =C-c C-c= or =M-x vidiot-gt-update-at-point= on the
+  line refreshes the channels already in the table.  With =C-u= it
+  first reads the subscriptions: new channels are added, and a channel
+  you no longer subscribe to is kept, marked with =⚠=, so its keyword
+  and notes are not lost; delete its row when you are done with it.
+  A channel's ID is looked up once (one request each, kept in
+  =channel-id=); after that an update costs one request per 50
+  channels.  It runs in the background like a list, and writes
+  =:scraped= when it is done.  =M-x vidiot-gt-update-all= leaves
+  subscriptions tables alone.
+
 * Table Format
 
 Every table starts with a header row naming its columns, and a
@@ -751,6 +797,14 @@ See /Choosing the columns/ under /Table Format/.
 
 #+begin_src elisp
 (setq vidiot-gt-summary-directive "#+VIDIOT-GT_SUMMARY")  ; Default
+#+end_src
+
+** Subscriptions Directive
+
+#+begin_src elisp
+(setq vidiot-gt-subscriptions-directive "#+VIDIOT-GT_SUBSCRIPTIONS")  ; Default
+(setq vidiot-gt-subscriptions-width 40)  ; Default: widest name, description or title
+(setq vidiot-gt-subscriptions-user-column-names '("notes"))  ; Default: your columns
 #+end_src
 
 ** Background Updates
