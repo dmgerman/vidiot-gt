@@ -838,8 +838,12 @@ share:
 
 * Tables from earlier versions
 
-Tables written by earlier versions of vidiot-gt are read as they are,
-and brought up to date at their next update:
+vidiot-gt was called youtube-gt until version 2.0.0; what changed, and
+how to upgrade, is in [[https://github.com/dmgerman/vidiot-gt/blob/main/NEWS.org][NEWS.org]].  The main step: rename the
+=#+YOUTUBE-GT_LIST:= lines in your files to =#+VIDIOT-GT_LIST:=.
+
+Tables written by earlier versions are read as they are, and brought
+up to date at their next update:
 
 - A table without headings gets them.
 - A table without the =status= column gets it, empty.  A summary

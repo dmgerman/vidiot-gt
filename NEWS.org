@@ -1,0 +1,74 @@
+#+title: vidiot-gt NEWS
+
+* 2.0.0 (2026-11-30)
+
+The package was called youtube-gt until this version.  Everything
+since youtube-gt (whose header said 1.0.0) is here.
+
+** Upgrading from youtube-gt
+
+- *The package is now vidiot-gt.*  Every command and setting is renamed
+  from =youtube-gt-...= to =vidiot-gt-...=: =M-x vidiot-gt-update-all=,
+  =vidiot-gt-api-key=, and so on.  In your init file, write
+  =(require 'vidiot-gt)= and
+  =(add-hook 'org-ctrl-c-ctrl-c-hook #'vidiot-gt-ctrl-c-ctrl-c)=.
+- *The line is now =#+VIDIOT-GT_LIST:=.*  =#+YOUTUBE-GT_LIST:= is no
+  longer recognized; rename the lines in your files, for example with
+  =M-x query-replace RET #+YOUTUBE-GT_LIST RET #+VIDIOT-GT_LIST RET=.
+- *Install every file.*  vidiot-gt is now several files
+  (=vidiot-gt*.el=); put all of them on your load path.
+- *Your tables change shape at their first update*, and keep your
+  notes: they get a row of headings, and the new =status= and =type=
+  columns.  The note columns are named by =vidiot-gt-user-column-names=
+  (=date= and =notes= by default).  See /Tables from earlier versions/
+  in the manual.
+- *Dates are local dates*: a video published late in the day UTC may
+  show the next day where you are.  Old rows keep their UTC date until
+  a full update (=C-u=).
+
+** New
+
+- /Cheaper updates/.  An update fetches only what is newer than the
+  last one (=:scraped= on the line); =C-u= fetches the list in full.
+  A channel's ID is remembered on the line (=:channel-id=), so it is
+  looked up once.
+- /Background updates/.  Updates run while you keep working, 4 lists
+  at a time; =M-x vidiot-gt-cancel= stops them.
+- /Channel tabs/.  =/videos=, =/streams= and =/shorts= at the end of a
+  channel's address choose what you get; without a tab, every upload.
+  A channel with nothing in a tab gives an empty list.
+- /More filters/.  ~:type=video~ or ~:type=stream~, ~:reverse=t~
+  (oldest first; newest first is now the default), and ~:since=-7d~
+  for "the last 7 days".  =:name= and =:keyword= name a list in
+  summaries.
+- /Status/.  A =status= column for what you did with each video:
+  watched, ignored, in progress, later, dropped, favourite.
+- /Summaries/.  =#+VIDIOT-GT_SUMMARY:= gathers the newest videos of
+  your lists into one table, linked back to them, without fetching
+  anything.  =:hide= and =:show= choose by status, ~:scope=subtree~
+  limits it to a heading.  Notes written in a summary go back to the
+  lists.
+- /Subscriptions/.  =#+VIDIOT-GT_SUBSCRIPTIONS:= lists the channels you
+  subscribe to, with each one's latest upload, your keyword and notes.
+  The list of channels comes from a reader you set; the example
+  =examples/youtube-subscriptions-browser-gt.el= reads it from your
+  browser with browser-gt.
+- /Columns/.  Choose a table's columns and their order with a format
+  (=vidiot-gt-list-format=, =vidiot-gt-summary-format=,
+  =vidiot-gt-subscriptions-format=, or =:format= on one line), place
+  your note columns one by one (=%n1 %n2=), and narrow long columns
+  with a width (=%T<40>=), which org shows without cutting the text.
+  The defaults narrow titles.
+- /Headings/.  Columns are found by their headings, so you can move
+  them; renamed headings, lines drawn between rows, and extra cells
+  are handled, asking you when needed.
+- /API key/.  =M-x vidiot-gt-check-api-key= tells where your key was
+  found; any authinfo login for =youtube.com= will do.
+
+** Changed
+
+- The newest video is shown first (~:reverse=t~ for the old order).
+- An update keeps the cursor on the row and cell it was on, and is one
+  undo step.
+- Error messages from YouTube are plain text.
+- The manual was rewritten around what you want to do.

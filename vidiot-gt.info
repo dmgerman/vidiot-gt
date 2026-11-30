@@ -1038,8 +1038,14 @@ File: vidiot-gt.info,  Node: Tables from earlier versions,  Next: Info manual,  
 Tables from earlier versions
 ****************************
 
-Tables written by earlier versions of vidiot-gt are read as they are,
-and brought up to date at their next update:
+vidiot-gt was called youtube-gt until version 2.0.0; what changed, and
+how to upgrade, is in NEWS.org
+(https://github.com/dmgerman/vidiot-gt/blob/main/NEWS.org).  The main
+step: rename the ‘#+YOUTUBE-GT_LIST:’ lines in your files to
+‘#+VIDIOT-GT_LIST:’.
+
+   Tables written by earlier versions are read as they are, and brought
+up to date at their next update:
 
    • A table without headings gets them.
    • A table without the ‘status’ column gets it, empty.  A summary
@@ -1117,8 +1123,8 @@ Node: Settings37211
 Node: API quota40098
 Node: Troubleshooting42227
 Node: Tables from earlier versions44819
-Node: Info manual45781
-Node: License46354
+Node: Info manual46034
+Node: License46607
 
 End Tag Table
 

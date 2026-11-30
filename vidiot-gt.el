@@ -7,7 +7,7 @@
 ;; Assisted-by: Claude:claude-opus-4-7
 ;; Keywords: multimedia, hypermedia, tools
 ;; URL: https://github.com/dmgerman/vidiot-gt
-;; Version: 1.0.0
+;; Version: 2.0.0
 ;; Package-Requires: ((emacs "30.1"))
 
 ;; SPDX-License-Identifier: GPL-3.0-or-later
