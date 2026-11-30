@@ -51,6 +51,8 @@ vidiot-gt/
 ├── CLAUDE.md                   # This file (development context)
 ├── Makefile, Makefile.common   # Build/test/lint targets
 ├── melpa/                      # MELPA recipe
+├── examples/                   # Init-file code for users, not shipped by MELPA
+│   └── youtube-subscriptions-browser-gt.el # subscriptions reader via browser-gt
 └── test/
     ├── vidiot-gt-test-helpers.el # Shared setup and helpers of the offline suite
     ├── vidiot-gt-*-test.el    # Offline suite, one file per source file (`make test')

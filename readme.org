@@ -444,9 +444,9 @@ each, with each one's latest upload:
   are sorted by channel name.
 - /Getting your subscriptions/.  YouTube does not let vidiot-gt read
   your subscriptions with an API key: it needs your Google sign-in.
-  So another package, one that can read them from your browser, has to
-  provide them (see /For package authors/ below).  Until one does,
-  =C-u= on the table says there is no reader.
+  So you give vidiot-gt a function that reads them, for example from
+  your browser; see [[*Reading your subscriptions from your browser]].
+  Without one, =C-u= on the table says there is no reader.
 - /Updating/.  =C-c C-c= on the line refreshes the channels already in
   the table: their counts and latest uploads.  With =C-u=, it first
   reads your subscriptions again: new channels are added, and a
@@ -474,11 +474,40 @@ each, with each one's latest upload:
 - The note columns are =vidiot-gt-subscriptions-user-column-names=
   (one, =notes=, by default), separate from those of your lists.
 
-/For package authors/.  =vidiot-gt-subscriptions-reader= is the
-function that reads the subscriptions.  It is called with one
-argument, a function to call with the channels: a list of plists with
-=:title=, =:handle= (=@name=), =:url= (full, or relative to the site,
-such as =/@name=), =:subscribers= and =:description=.
+** Reading your subscriptions from your browser
+
+Your browser is signed in to YouTube, so it can show your
+subscriptions: =youtube.com/feed/channels= lists them all.  With
+[[https://github.com/dmgerman/browser-gt][browser-gt]], which lets Emacs
+read the pages open in your browser, you can hand that list to
+vidiot-gt.  vidiot-gt does not need browser-gt for anything else.  Put
+the code in
+[[https://github.com/dmgerman/vidiot-gt/blob/main/examples/youtube-subscriptions-browser-gt.el][examples/youtube-subscriptions-browser-gt.el]]
+in your init file, after both are loaded, or load the file:
+
+#+begin_src elisp
+(load "/path/to/vidiot-gt/examples/youtube-subscriptions-browser-gt")
+#+end_src
+
+Then =C-u C-c C-c= on your subscriptions table:
+
+1. opens =youtube.com/feed/channels= in your browser, unless a tab
+   already shows it;
+2. scrolls it to the end, so every channel is on the page (with a few
+   hundred channels this takes a minute; Emacs stays usable);
+3. reads the channels, scrolls back to the top, and updates the table.
+
+The first time, browser-gt asks you in the browser whether it may read
+that tab; allow it, and the reading goes on.  If the page cannot be
+read within five minutes, a message says so; then stop the update with
+=M-x vidiot-gt-cancel=.  The tab stays open afterwards; close it when
+you like.
+
+/Writing your own reader/.  =vidiot-gt-subscriptions-reader= is called
+with one argument, a function.  Call that function, now or later, with
+your channels: a list of plists with =:title=, =:handle= (=@name=),
+=:url= (full, or relative to the site, such as =/@name=),
+=:subscribers= and =:description=.
 
 * How tables look
 

@@ -90,6 +90,10 @@ Updating
 * Ordinary and full updates::
 * While it runs::
 
+Subscriptions
+
+* Reading your subscriptions from your browser::
+
 How tables look
 
 * The columns::
@@ -607,9 +611,10 @@ with each one's latest upload:
      are sorted by channel name.
    • _Getting your subscriptions_.  YouTube does not let vidiot-gt read
      your subscriptions with an API key: it needs your Google sign-in.
-     So another package, one that can read them from your browser, has
-     to provide them (see _For package authors_ below).  Until one does,
-     ‘C-u’ on the table says there is no reader.
+     So you give vidiot-gt a function that reads them, for example from
+     your browser; see *note Reading your subscriptions from your
+     browser::.  Without one, ‘C-u’ on the table says there is no
+     reader.
    • _Updating_.  ‘C-c C-c’ on the line refreshes the channels already
      in the table: their counts and latest uploads.  With ‘C-u’, it
      first reads your subscriptions again: new channels are added, and a
@@ -638,11 +643,46 @@ with each one's latest upload:
    • The note columns are ‘vidiot-gt-subscriptions-user-column-names’
      (one, ‘notes’, by default), separate from those of your lists.
 
-   _For package authors_.  ‘vidiot-gt-subscriptions-reader’ is the
-function that reads the subscriptions.  It is called with one argument,
-a function to call with the channels: a list of plists with ‘:title’,
-‘:handle’ (‘@name’), ‘:url’ (full, or relative to the site, such as
-‘/@name’), ‘:subscribers’ and ‘:description’.
+* Menu:
+
+* Reading your subscriptions from your browser::
+
+
+File: vidiot-gt.info,  Node: Reading your subscriptions from your browser,  Up: Subscriptions
+
+Reading your subscriptions from your browser
+============================================
+
+Your browser is signed in to YouTube, so it can show your subscriptions:
+‘youtube.com/feed/channels’ lists them all.  With browser-gt
+(https://github.com/dmgerman/browser-gt), which lets Emacs read the
+pages open in your browser, you can hand that list to vidiot-gt.
+vidiot-gt does not need browser-gt for anything else.  Put the code in
+examples/youtube-subscriptions-browser-gt.el
+(https://github.com/dmgerman/vidiot-gt/blob/main/examples/youtube-subscriptions-browser-gt.el)
+in your init file, after both are loaded, or load the file:
+
+     (load "/path/to/vidiot-gt/examples/youtube-subscriptions-browser-gt")
+
+   Then ‘C-u C-c C-c’ on your subscriptions table:
+
+  1. opens ‘youtube.com/feed/channels’ in your browser, unless a tab
+     already shows it;
+  2. scrolls it to the end, so every channel is on the page (with a few
+     hundred channels this takes a minute; Emacs stays usable);
+  3. reads the channels, scrolls back to the top, and updates the table.
+
+   The first time, browser-gt asks you in the browser whether it may
+read that tab; allow it, and the reading goes on.  If the page cannot be
+read within five minutes, a message says so; then stop the update with
+‘M-x vidiot-gt-cancel’.  The tab stays open afterwards; close it when
+you like.
+
+   _Writing your own reader_.  ‘vidiot-gt-subscriptions-reader’ is
+called with one argument, a function.  Call that function, now or later,
+with your channels: a list of plists with ‘:title’, ‘:handle’ (‘@name’),
+‘:url’ (full, or relative to the site, such as ‘/@name’), ‘:subscribers’
+and ‘:description’.
 
 
 File: vidiot-gt.info,  Node: How tables look,  Next: Subtitle files,  Prev: Subscriptions,  Up: Top
@@ -1026,39 +1066,40 @@ option) any later version.  See ‘LICENSE’ for details.
 
 Tag Table:
 Node: Top219
-Node: Features4023
-Node: Installation5223
-Node: 1 Get a YouTube API key5606
-Node: 2 Install the package6086
-Node: 3 Give vidiot-gt your API key6694
-Node: Your first list7925
-Node: Choosing the videos8883
-Node: Playlists and channels9204
-Node: Filters9849
-Node: Large channels12338
-Node: When vidiot-gt does not understand the line13788
-Node: What vidiot-gt writes on the line14947
-Node: Keeping track of what you watch15748
-Node: Status15985
-Node: Notes16667
-Node: What updates keep17013
-Node: Updating17904
-Node: The commands18107
-Node: Ordinary and full updates18830
-Node: While it runs20313
-Node: Summaries21418
-Node: Subscriptions24009
-Node: How tables look27745
-Node: The columns27968
-Node: Choosing the columns29474
-Node: Changing the headings and lines32067
-Node: Subtitle files33469
-Node: Settings35216
-Node: API quota38103
-Node: Troubleshooting40232
-Node: Tables from earlier versions42228
-Node: Info manual43190
-Node: License43763
+Node: Features4088
+Node: Installation5288
+Node: 1 Get a YouTube API key5671
+Node: 2 Install the package6151
+Node: 3 Give vidiot-gt your API key6759
+Node: Your first list7990
+Node: Choosing the videos8948
+Node: Playlists and channels9269
+Node: Filters9914
+Node: Large channels12403
+Node: When vidiot-gt does not understand the line13853
+Node: What vidiot-gt writes on the line15012
+Node: Keeping track of what you watch15813
+Node: Status16050
+Node: Notes16732
+Node: What updates keep17078
+Node: Updating17969
+Node: The commands18172
+Node: Ordinary and full updates18895
+Node: While it runs20378
+Node: Summaries21483
+Node: Subscriptions24074
+Node: Reading your subscriptions from your browser27537
+Node: How tables look29343
+Node: The columns29566
+Node: Choosing the columns31072
+Node: Changing the headings and lines33665
+Node: Subtitle files35067
+Node: Settings36814
+Node: API quota39701
+Node: Troubleshooting41830
+Node: Tables from earlier versions43826
+Node: Info manual44788
+Node: License45361
 
 End Tag Table
 

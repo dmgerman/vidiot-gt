@@ -23,7 +23,8 @@ The recipe's `:files` list ships:
 - `vidiot-gt.info` — the Info manual (multi-file ELPA convention)
 - `dir` — the Info directory entry for the manual
 
-`readme.org`, `LICENSE`, `Makefile`, `.github/`, `melpa/`, `test.org`,
+`readme.org`, `LICENSE`, `Makefile`, `.github/`, `melpa/`, `examples/`
+(init-file code the readme links to), `test.org`,
 `example.org`, and `TEST-RESULTS.md` are deliberately excluded from the
 installed package.
 
