@@ -40,7 +40,7 @@ include Makefile.common
 .PHONY: test-live test-all
 
 test-live:
-	$(EMACS) -Q --batch -L . \
+	$(EMACS) -Q --batch --eval "(setq load-prefer-newer t)" -L . \
 	  -l test/vidiot-gt-live-test.el \
 	  -f ert-run-tests-batch-and-exit
 
