@@ -529,6 +529,55 @@ counts only those kept."
   (should-error (vidiot-gt--parse-format "%# %x %v") :type 'user-error)
   (should-error (vidiot-gt--parse-format "%# %v %v") :type 'user-error))
 
+(ert-deftest vidiot-gt-test/format-widths ()
+  "A code may carry a width, <N>; the fields are the same, and the
+widths come in field order, nil for a field without one."
+  (should (equal (vidiot-gt--parse-format "%# %n<8> %v %T<40>") '(index notes video title)))
+  (should (equal (vidiot-gt--format-widths "%# %n<8> %v %T<40>") '(nil 8 nil 40)))
+  (should-error (vidiot-gt--parse-format "%# %v %T<x>") :type 'user-error))
+
+(ert-deftest vidiot-gt-test/default-formats-narrow-the-long-columns ()
+  "By default org shows titles 40 columns wide, and a summary's source 30."
+  (should (equal (car (last (vidiot-gt--format-widths vidiot-gt-list-format))) 40))
+  (should (equal (car (last (vidiot-gt--format-widths vidiot-gt-summary-format))) 40))
+  (should (equal (car (vidiot-gt--format-widths vidiot-gt-summary-format)) 30)))
+
+(defun vidiot-gt-test--cookie-rows ()
+  "Return the cells of every width-cookie row in the buffer's tables."
+  (save-excursion
+    (goto-char (point-min))
+    (let (acc)
+      (while (re-search-forward "^|.*<[0-9]+>.*|$" nil t)
+        (push (mapcar #'string-trim
+                      (split-string (match-string-no-properties 0) "|" t))
+              acc))
+      (nreverse acc))))
+
+(ert-deftest vidiot-gt-test/format-widths-write-a-cookie-row ()
+  "A format with widths writes one org width-cookie row under the header:
+org shows the column narrowed, the cells keep their text.  The row is
+not read as a video, and an update writes it again, once."
+  (vidiot-gt-test--with-live nil
+    (with-temp-buffer
+      (org-mode)
+      (insert "#+VIDIOT-GT_LIST: https://www.youtube.com/@x :channel-id=UCx"
+              " :format=\"%# %n<8> %v %T<30>\"\n")
+      (goto-char (point-min))
+      (vidiot-gt-update-at-point)
+      (should (equal (vidiot-gt-test--cookie-rows) '(("" "<8>" "<8>" "" "<30>"))))
+      (should (= (length (vidiot-gt-test--parsed-rows)) 3))
+      (goto-char (point-min))
+      (search-forward "| 2 |")
+      (insert " seen")
+      (vidiot-gt-update-at-point t)
+      (should (equal (vidiot-gt-test--cookie-rows) '(("" "<8>" "<8>" "" "<30>"))))
+      (should (= (length (vidiot-gt-test--parsed-rows)) 3))
+      (should (equal (vidiot-gt-test--note
+                      (seq-find (lambda (r) (equal (cdr (assoc 'video-id r)) "v3"))
+                                (vidiot-gt-test--parsed-rows))
+                      0)
+                     "seen")))))
+
 (ert-deftest vidiot-gt-test/list-format-orders-the-columns ()
   "The list format chooses the columns and their order; the table reads back."
   (let ((vidiot-gt-list-format "%T %# %n %l %d %v"))

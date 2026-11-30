@@ -327,7 +327,7 @@ dispatched by `vidiot-gt--update-directive` to
 touch it.
 
 - Columns (`vidiot-gt--subscription-columns`): set by
-  `vidiot-gt-subscriptions-format` (default `"%c %k %n %V %D %d %T %u %i"`:
+  `vidiot-gt-subscriptions-format` (default `"%c<40> %k %n %V %D<40> %d %T<40> %u %i"`:
   channel, keyword, the note columns, videos, description, last,
   latest, subscribers, channel-id), parsed with the shared
   `vidiot-gt--parse-format` and `vidiot-gt--check-format` over
@@ -338,13 +338,10 @@ touch it.
   are `vidiot-gt-subscriptions-user-column-names` (default
   `("notes")`), checked by `vidiot-gt--subscription-user-columns`;
   they are read with `vidiot-gt--notes-by-name` given those names, so
-  a row's `notes` is a list as in lists.  Channel name,
-  description and latest title are cut to
-  `vidiot-gt-subscriptions-width` screen columns by
-  `vidiot-gt--narrow` (`truncate-string-to-width`, so wide characters
-  count twice) when the cells are written.  A row is an alist
+  a row's `notes` is a list as in lists.  Cells are never cut: widths
+  are org width cookies (see Widths).  A row is an alist
   (`vidiot-gt--subscription-row`); `handle` comes from the channel
-  link (`vidiot-gt--subscription-handle`: absolute or `/@name`,
+  link (`vidiot-gt--extract-channel-handle`: absolute or `/@name`,
   percent-decoded, any script) and is the key rows are matched on,
   case-insensitively.
 - `vidiot-gt-subscriptions-reader` is nil here; browser-gt sets it
@@ -368,6 +365,23 @@ touch it.
   writes `:scraped`; one undo step.
 - The body is read from the match data before
   `vidiot-gt--require-api-key`: authinfo lookups clobber it.
+
+### Widths
+
+A format code may end in `<N>` (`vidiot-gt--format-items`;
+`vidiot-gt--parse-format` ignores it, `vidiot-gt--format-widths` reads
+it, `vidiot-gt--column-widths` spreads a field's width over its
+columns).  Defaults: `%T<40>` in lists, `%s<30> ... %T<40>` in
+summaries, `%c<40> %D<40> %T<40>` in subscriptions.
+
+- Writing: `vidiot-gt--cookie-row` is org's width-cookie row
+  (`| | <40> |`), put right after the header separator.
+  `vidiot-gt--replace-table` runs `org-table-shrink` on a table it
+  wrote with one.  Text is never truncated.
+- Reading: `vidiot-gt--cookie-row-p` (cells all cookies such as
+  `<40>`, `<l>`, `<r10>`, or empty) is skipped by every reader
+  (`vidiot-gt--parse-table`, `-parse-table-lines`, the subscriptions
+  reader) and regenerated from the format on the next write.
 
 ### Note Columns
 

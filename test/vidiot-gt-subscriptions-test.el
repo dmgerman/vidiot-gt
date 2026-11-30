@@ -37,9 +37,9 @@ fills the details and the latest upload."
           (should (equal (cdr (assoc 'subscribers alpha)) "1500"))
           (should (equal (cdr (assoc 'last alpha)) "2026-11-29"))
           (should (equal (cdr (assoc 'latest alpha)) "Latest of UCalpha"))
-          ;; One line, cut to `vidiot-gt-subscriptions-width' (40).
+          ;; Its first line, whole.
           (should (equal (cdr (assoc 'description alpha))
-                         "Long description of UCalpha that goes o…")))
+                         "Long description of UCalpha that goes on.")))
         (should (string-match-p "^#\\+VIDIOT-GT_SUBSCRIPTIONS: :scraped=2026-11-30T09:00:00\\+09:00$"
                                 (vidiot-gt-test--first-line)))))))
 
@@ -115,22 +115,23 @@ as updating."
           (should-not (seq-find (lambda (o) (overlay-get o 'vidiot-gt-job))
                                 (overlays-in (point-min) (point-max)))))))))
 
-(ert-deftest vidiot-gt-test/subscriptions-narrow-cells ()
-  "Channel names, descriptions and latest titles are cut to
-`vidiot-gt-subscriptions-width' screen columns; wide characters count
-twice."
-  (let ((vidiot-gt-subscriptions-width 10))
-    (let ((cells (vidiot-gt--subscription-cells
-                  `((title . "A very long channel name") (url . "https://www.youtube.com/@a")
-                    (keyword . "") (notes . nil) (last . "") (videos . "") (subscribers . "")
-                    (channel-id . "")
-                    (description . "Short")
-                    (latest . "日本語のとても長いタイトル")))))
-      (should (equal (car cells) "[[https://www.youtube.com/@a][A very lo…]]"))
-      (should (member "Short" cells))
-      (should (member "日本語の…" cells))
-      (should (seq-every-p (lambda (c) (<= (string-width c) 10))
-                           (list "A very lo…" "日本語の…"))))))
+(ert-deftest vidiot-gt-test/subscriptions-cells-keep-their-text ()
+  "Cells are not cut: org shows them narrowed, by the format's widths."
+  (let ((cells (vidiot-gt--subscription-cells
+                `((title . "A very long channel name, longer than forty columns")
+                  (url . "https://www.youtube.com/@a") (keyword . "") (notes . nil)
+                  (description . "Short") (latest . "日本語のとても長いタイトル、とても長い")))))
+    (should (equal (car cells)
+                   "[[https://www.youtube.com/@a][A very long channel name, longer than forty columns]]"))
+    (should (member "日本語のとても長いタイトル、とても長い" cells))))
+
+(ert-deftest vidiot-gt-test/subscriptions-default-widths ()
+  "The default format narrows the channel, the description and the latest
+title to 40 columns, with a width-cookie row."
+  (should (equal (vidiot-gt--subscription-widths)
+                 '(40 nil nil nil 40 nil 40 nil nil)))
+  (should (string-match-p "^|-.*\n| <40> +| +| +| +| <40> +| +| <40> +| +| +|$"
+                          (vidiot-gt--subscriptions-text nil))))
 
 (ert-deftest vidiot-gt-test/subscriptions-own-note-columns ()
   "A subscriptions table has its own note columns, not those of lists;

@@ -47,21 +47,16 @@
   "The field codes of a subscriptions format, and the field each names.
 A field's column is named after it.")
 
-(defcustom vidiot-gt-subscriptions-format "%c %k %n %V %D %d %T %u %i"
+(defcustom vidiot-gt-subscriptions-format "%c<40> %k %n %V %D<40> %d %T<40> %u %i"
   "The columns of subscriptions tables, as field codes in order.
 %c channel, %k keyword, %n the note columns (or %n1 %n2 ... one by
 one), %V videos, %D description, %d date and %T title of the latest
-upload, %u subscribers, %i channel ID.  The format must hold %c, %k and
-the notes, which a rewrite would otherwise lose.  Without %i each
-update looks the channels' IDs up again, one request each."
+upload, %u subscribers, %i channel ID.  A code may end in a width,
+<N>: org shows the column N screen columns wide, the text kept whole
+\(`org-table-shrink').  The format must hold %c, %k and the notes,
+which a rewrite would otherwise lose.  Without %i each update looks
+the channels' IDs up again, one request each."
   :type 'string
-  :group 'vidiot-gt)
-
-(defcustom vidiot-gt-subscriptions-width 40
-  "Widest a subscriptions table shows a channel name, description or title.
-In screen columns: a wide character, such as a Japanese one, counts
-as two.  Longer text is cut and ends with an ellipsis."
-  :type 'natnum
   :group 'vidiot-gt)
 
 (defcustom vidiot-gt-subscriptions-user-column-names '("notes")
@@ -120,24 +115,27 @@ Signal `user-error' when one is a subscriptions table's own column."
                            '(channel keyword)
                            vidiot-gt--subscription-format-codes))
 
+(defun vidiot-gt--subscription-field-names (field)
+  "Return the names of the columns of FIELD of a subscriptions table."
+  (pcase field
+    ('notes (copy-sequence (vidiot-gt--subscription-user-columns)))
+    (`(note . ,k) (list (nth (1- k) (vidiot-gt--subscription-user-columns))))
+    (_ (list (symbol-name field)))))
+
 (defun vidiot-gt--subscription-columns ()
   "Return the column names of a subscriptions table, in its format's order."
-  (seq-mapcat (lambda (field)
-                (pcase field
-                  ('notes (copy-sequence (vidiot-gt--subscription-user-columns)))
-                  (`(note . ,k) (list (nth (1- k) (vidiot-gt--subscription-user-columns))))
-                  (_ (list (symbol-name field)))))
-              (vidiot-gt--subscription-fields)))
+  (seq-mapcat #'vidiot-gt--subscription-field-names (vidiot-gt--subscription-fields)))
 
-(defun vidiot-gt--one-line (text &optional width)
-  "Return the first line of TEXT, trimmed, at most WIDTH (100) characters.
-Characters that would break a table cell are replaced."
-  (let* ((line (string-trim (car (split-string (or text "") "\n"))))
-         (line (replace-regexp-in-string "[|]" ":" line))
-         (width (or width 100)))
-    (if (> (length line) width)
-        (concat (substring line 0 (1- width)) "…")
-      line)))
+(defun vidiot-gt--subscription-widths ()
+  "Return the width of each column of a subscriptions table; nil for none."
+  (vidiot-gt--column-widths (vidiot-gt--subscription-fields)
+                            (vidiot-gt--format-widths vidiot-gt-subscriptions-format)
+                            #'vidiot-gt--subscription-field-names))
+
+(defun vidiot-gt--one-line (text)
+  "Return the first line of TEXT, trimmed, for a table cell.
+Characters that would break the cell are replaced."
+  (replace-regexp-in-string "[|]" ":" (string-trim (car (split-string (or text "") "\n")))))
 
 (defun vidiot-gt--subscription-row (pairs)
   "Return the subscription row whose (HEADING . CELL) are PAIRS."
@@ -188,11 +186,9 @@ not know is refused with a `user-error'."
               (mapcar (lambda (line)
                         (vidiot-gt--subscription-row
                          (cl-mapcar #'cons header (vidiot-gt--row-cells line))))
-                      (seq-remove #'vidiot-gt--separator-p (cddr lines))))))))
-
-(defun vidiot-gt--narrow (text)
-  "Return TEXT cut to `vidiot-gt-subscriptions-width' screen columns."
-  (truncate-string-to-width text vidiot-gt-subscriptions-width nil nil "…"))
+                      (seq-remove (lambda (line) (or (vidiot-gt--separator-p line)
+                                                    (vidiot-gt--cookie-row-p line)))
+                                  (cddr lines))))))))
 
 (defun vidiot-gt--subscription-cells (row)
   "Return the cells of subscription ROW, in the order of the columns."
@@ -204,20 +200,21 @@ not know is refused with a `user-error'."
          ('channel
           (list (concat (if (cdr (assoc 'gone row)) (concat vidiot-gt--warning-mark " ") "")
                         (format "[[%s][%s]]" (funcall get 'url)
-                                (vidiot-gt--narrow
-                                 (replace-regexp-in-string "[][|]" " " (funcall get 'title)))))))
+                                (replace-regexp-in-string "[][|]" " " (funcall get 'title))))))
          ('notes (mapcar note (number-sequence 1 (length (vidiot-gt--subscription-user-columns)))))
          (`(note . ,k) (list (funcall note k)))
-         ('description (list (vidiot-gt--narrow (funcall get 'description))))
-         ('latest (list (vidiot-gt--narrow (vidiot-gt--one-line (funcall get 'latest)))))
+         ('latest (list (vidiot-gt--one-line (funcall get 'latest))))
          (_ (list (funcall get field)))))
      (vidiot-gt--subscription-fields))))
 
 (defun vidiot-gt--subscriptions-text (rows)
-  "Return the aligned text of a subscriptions table of ROWS, by title."
+  "Return the aligned text of a subscriptions table of ROWS, by title.
+When the format gives widths, their cookie row follows the separator."
   (vidiot-gt--align-table-text
    (concat "| " (mapconcat #'identity (vidiot-gt--subscription-columns) " | ") " |\n"
            "|-\n"
+           (let ((cookies (vidiot-gt--cookie-row (vidiot-gt--subscription-widths))))
+             (when cookies (concat cookies "\n")))
            (mapconcat (lambda (row)
                         (concat "| " (mapconcat #'identity (vidiot-gt--subscription-cells row) " | ")
                                 " |"))

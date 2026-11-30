@@ -637,6 +637,9 @@ A header row and its separator are not such rows."
     (re-search-forward "^|")
     (forward-line 1)                    ; past the header
     (forward-line 1)                    ; past its separator
+    (when (vidiot-gt--cookie-row-p (buffer-substring-no-properties
+                                    (line-beginning-position) (line-end-position)))
+      (forward-line 1))                 ; past the width cookies
     (cl-loop while (looking-at "^|")
              collect (if (looking-at "^|-")
                          'rule

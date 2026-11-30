@@ -64,17 +64,19 @@ one of vidiot-gt's own column names."
                   (mapconcat #'identity clash ", ")))
     (length vidiot-gt-user-column-names)))
 
-(defcustom vidiot-gt-list-format "%# %S %n %t %l %d %v %T"
+(defcustom vidiot-gt-list-format "%# %S %n %t %l %d %v %T<40>"
   "The columns of list tables, as field codes in order.
 %# index, %s source, %k keyword, %S status, %n the note columns, %t type,
-%l duration, %d date, %v video link, %T title.  A field a list does
-not have (such as %k) is an empty column.  The format must hold %v,
+%l duration, %d date, %v video link, %T title.  A code may end in a
+width, <N>: org shows the column N screen columns wide, the text kept
+whole (`org-table-shrink').  A field a list does not have (such as
+%k) is an empty column.  The format must hold %v,
 %#, and %n unless `vidiot-gt-user-column-names' is nil.  A directive's
 `:format' overrides it for that table."
   :type 'string
   :group 'vidiot-gt)
 
-(defcustom vidiot-gt-summary-format "%s %k %S %n %t %l %d %v %T"
+(defcustom vidiot-gt-summary-format "%s<30> %k %S %n %t %l %d %v %T<40>"
   "The columns of summary tables, as field codes in order.
 The codes are those of `vidiot-gt-list-format'; a summary needs %v,
 and %n unless `vidiot-gt-user-column-names' is nil.  A summary's `:format'
@@ -286,10 +288,56 @@ That is one of its own columns, or one of `vidiot-gt-user-column-names'."
     ("%t" . type) ("%l" . duration) ("%d" . date) ("%v" . video) ("%T" . title))
   "The field codes of a table format, and the field each names.")
 
+(defun vidiot-gt--format-items (format)
+  "Return the items of FORMAT, in order, as (CODE . WIDTH).
+A code may end in a width, <N>, the screen columns org shows the
+column in; WIDTH is nil when it has none.  Signal `user-error' for a
+width that is not a number."
+  (mapcar (lambda (token)
+            (cond
+             ((string-match "\\`\\([^<]+\\)<\\([0-9]+\\)>\\'" token)
+              (cons (match-string 1 token) (string-to-number (match-string 2 token))))
+             ((string-search "<" token)
+              (user-error "vidiot-gt: Format %S: %s: a width is <N>, N a number" format token))
+             (t (cons token nil))))
+          (split-string format "[[:space:]]+" t)))
+
+(defun vidiot-gt--format-widths (format)
+  "Return the width of each field of FORMAT, in order; nil for none."
+  (mapcar #'cdr (vidiot-gt--format-items format)))
+
+(defun vidiot-gt--column-widths (fields widths field-names)
+  "Return the width of each column of the FIELDS, whose widths are WIDTHS.
+FIELD-NAMES returns the column names of a field: a field of several
+columns, such as the notes, gives its width to each."
+  (seq-mapcat (lambda (pair)
+                (make-list (length (funcall field-names (car pair))) (cdr pair)))
+              (cl-mapcar #'cons fields widths)))
+
+(defun vidiot-gt--cookie-row (widths)
+  "Return the org width-cookie row for column WIDTHS, or nil when none has one.
+Org shows a column with a <N> cookie N screen columns wide, the cell
+text kept whole (`org-table-shrink')."
+  (when (seq-some #'identity widths)
+    (concat "| " (mapconcat (lambda (w) (if w (format "<%d>" w) "")) widths " | ") " |")))
+
+(defun vidiot-gt--cookie-row-p (line)
+  "Return non-nil when LINE is a row of org width or alignment cookies.
+Its cells are cookies, such as <40>, <l> or <r10>, or empty; it is not
+a row of the table's data."
+  (let ((cells (and (not (vidiot-gt--separator-p line))
+                    (string-match-p "\\`[[:space:]]*|" line)
+                    (vidiot-gt--row-cells line))))
+    (and (seq-some (lambda (c) (not (string-empty-p c))) cells)
+         (seq-every-p (lambda (c) (or (string-empty-p c)
+                                      (string-match-p "\\`<[lrc]?[0-9]*>\\'" c)))
+                      cells))))
+
 (defun vidiot-gt--parse-format (format &optional codes)
   "Return the fields FORMAT names, in order.
 CODES are the field codes, by default `vidiot-gt--format-codes'.  A
-field is a symbol, or (note . K) for %nK, the K-th user column.
+field is a symbol, or (note . K) for %nK, the K-th user column; a
+code's width (see `vidiot-gt--format-items') does not change it.
 Signal `user-error' for a code that is not a field, or a field named
 twice."
   (let* ((codes (or codes vidiot-gt--format-codes))
@@ -302,7 +350,7 @@ twice."
                             (t (user-error "vidiot-gt: Format %S: %s is not a field (%s %%n1 %%n2 ...)"
                                            format code
                                            (mapconcat #'car codes " ")))))
-                         (split-string format "[[:space:]]+" t))))
+                         (mapcar #'car (vidiot-gt--format-items format)))))
     (when (/= (length fields) (length (delete-dups (copy-sequence fields))))
       (user-error "vidiot-gt: Format %S names a field twice" format))
     fields))
@@ -619,7 +667,7 @@ the option) and LABEL names it in messages."
     (if header
         (let* ((label (or label "the table"))
                (names (vidiot-gt--effective-header header summary format label))
-               (body (cddr lines))
+               (body (seq-remove #'vidiot-gt--cookie-row-p (cddr lines)))
                (items (mapcar (lambda (line)
                                 (if (vidiot-gt--separator-p line)
                                     'rule
@@ -662,7 +710,8 @@ agreed to read the table by the format and keep them."
         (let* ((line (buffer-substring-no-properties
                       (line-beginning-position)
                       (line-end-position)))
-               (row (funcall (or parse-row #'vidiot-gt--parse-table-row) line)))
+               (row (unless (vidiot-gt--cookie-row-p line)
+                      (funcall (or parse-row #'vidiot-gt--parse-table-row) line))))
           (when row
             (push row rows)))
         (forward-line 1))
@@ -713,16 +762,24 @@ the notes are padded to the number of user columns."
 
 (defun vidiot-gt--generate-table-string (rows &optional summary format header)
   "Generate org table string from ROWS list: a header, a separator, the rows.
+When the format gives widths, their cookie row follows the separator.
 SUMMARY selects the columns of a summary table; FORMAT, by default the
 option for that kind of table, sets them.  HEADER, when given, is
 written as the headings instead of the format's names.  A rule line
 goes between two rows when the older one has `rule-newer'."
-  (let ((fields (vidiot-gt--table-fields summary format)))
+  (let* ((fields (vidiot-gt--table-fields summary format))
+         (cookies (vidiot-gt--cookie-row
+                   (vidiot-gt--column-widths
+                    fields
+                    (vidiot-gt--format-widths (or format (if summary vidiot-gt-summary-format
+                                                           vidiot-gt-list-format)))
+                    #'vidiot-gt--field-names))))
     (concat "| " (mapconcat #'identity
                             (or header (seq-mapcat #'vidiot-gt--field-names fields))
                             " | ")
             " |\n"
             "|-\n"
+            (when cookies (concat cookies "\n"))
             (mapconcat #'identity
                        (seq-map-indexed
                         (lambda (row i)
@@ -839,25 +896,32 @@ video is gone leaves point where BODY put it."
   "Make TEXT the table of the directive on this line.
 BOUNDS is where the table is now, nil when it has none.  The text is
 replaced by difference, so point and markers stay on the text they
-were on."
-  (cond
-   (bounds
-    (let ((source (generate-new-buffer " *vidiot-gt-table*" t)))
-      (unwind-protect
-          (progn
-            (with-current-buffer source (insert text))
-            ;; A function as the source works with both the
-            ;; Emacs 30 and the Emacs 31 signature.
-            (replace-region-contents (car bounds) (cdr bounds)
-                                     (lambda () source) 1.0))
-        (kill-buffer source))))
-   ((not (string-empty-p text))
-    (save-excursion
-      (end-of-line)
-      (if (eobp)
-          (insert "\n")
-        (forward-line 1))
-      (insert text)))))
+were on.  A table with width cookies is then shown narrowed."
+  (let ((start
+         (cond
+          (bounds
+           (let ((source (generate-new-buffer " *vidiot-gt-table*" t)))
+             (unwind-protect
+                 (progn
+                   (with-current-buffer source (insert text))
+                   ;; A function as the source works with both the
+                   ;; Emacs 30 and the Emacs 31 signature.
+                   (replace-region-contents (car bounds) (cdr bounds)
+                                            (lambda () source) 1.0))
+               (kill-buffer source))
+             (car bounds)))
+          ((not (string-empty-p text))
+           (save-excursion
+             (end-of-line)
+             (if (eobp)
+                 (insert "\n")
+               (forward-line 1))
+             (prog1 (point) (insert text)))))))
+    (when (and start (seq-some #'vidiot-gt--cookie-row-p (split-string text "\n" t)))
+      (save-excursion
+        (goto-char start)
+        (when (org-at-table-p)
+          (org-table-shrink))))))
 
 ;;; Directive lines
 

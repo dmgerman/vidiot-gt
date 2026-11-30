@@ -528,6 +528,7 @@ each, with its latest upload:
 ,#+VIDIOT-GT_SUBSCRIPTIONS: :scraped=2026-11-30T09:21:10+09:00
 | channel          | keyword | notes | videos | description  |       last | latest       | subscribers | channel-id |
 |------------------+---------+-------+--------+--------------+------------+--------------+-------------+------------|
+| <40>             |         |       |        | <40>         |            | <40>         |             |            |
 | [[https://www.youtube.com/@alpha][Alpha Channel]]    | emacs   |       |     42 | About alpha. | 2026-11-29 | Latest video |        1500 | UCalpha    |
 #+end_src
 
@@ -541,18 +542,20 @@ each, with its latest upload:
   =videos= and =subscribers= are YouTube's counts; =description= is
   the first line of the channel's description.  The rows are sorted
   by channel name.
-- =vidiot-gt-subscriptions-format= chooses the columns and their
-  order, as field codes: =%c= channel, =%k= keyword, =%n= the note
-  columns (or =%n1 %n2= ... one by one), =%V= videos, =%D= description,
-  =%d= date and =%T= title of the latest upload, =%u= subscribers, =%i=
-  channel ID.  The default, ="%c %k %n %V %D %d %T %u %i"=, gives the
-  table above.  It must hold =%c=, =%k= and the notes, which a rewrite
-  would otherwise lose.  Without =%i= each update looks the channels'
-  IDs up again.  A table is read by its header, so changing the format
-  rewrites it in the new layout on the next update.
-- Channel names, descriptions and titles are cut to
-  =vidiot-gt-subscriptions-width= screen columns (40), ending in =…=;
-  a wide character, such as a Japanese one, counts as two.
+- /Choosing the columns/.  Set =vidiot-gt-subscriptions-format= to
+  choose which columns you see, and in what order.  For example,
+  ="%c %k %n %d %T"= shows only the channel, your keyword and notes,
+  and the latest upload.  The codes: =%c= channel, =%k= keyword, =%n=
+  your note columns (or =%n1 %n2= ... to place them one by one), =%V=
+  videos, =%D= description, =%d= date and =%T= title of the latest
+  upload, =%u= subscribers, =%i= channel ID.  Widths work as in lists
+  (see /Widths/ under [[*Choosing the columns]]); by default you see the
+  channel, the description and the latest title 40 characters wide.
+- You cannot leave out =%c=, =%k= or your notes: your keywords and
+  notes would be lost.  You can leave out =%i=, but then every update
+  looks the channels up again, which is slower and uses more of your
+  API quota.  After you change the format, the next update rearranges
+  the table; your keywords and notes stay.
 - /Reading the subscriptions/.  The YouTube API cannot list your
   subscriptions without signing in, so vidiot-gt does not read them
   itself: =vidiot-gt-subscriptions-reader= is a function, set by
@@ -642,9 +645,20 @@ code per column.
 | =%t= | =type=     |      |           |
 
 #+begin_src elisp
-(setq vidiot-gt-list-format "%# %S %n %t %l %d %v %T")        ; Default
-(setq vidiot-gt-summary-format "%s %k %S %n %t %l %d %v %T")  ; Default
+(setq vidiot-gt-list-format "%# %S %n %t %l %d %v %T<40>")             ; Default
+(setq vidiot-gt-summary-format "%s<30> %k %S %n %t %l %d %v %T<40>")  ; Default
 #+end_src
+
+/Widths/.  To keep a long column from stretching the table, give its
+code a width: with =%T<40>= you see titles 40 characters wide (a
+Japanese character counts as two).  Nothing is cut: press =C-c TAB= on
+the table to see every cell whole, and again to narrow it back.
+=%n<10>= narrows each of your note columns.  For full-width columns,
+leave the widths out.
+
+Under the headings you will see a row such as =| | <40> |=: it is how
+org remembers the widths.  Leave it as it is; every update writes it
+again, and it never counts as a video.
 
 A directive's =:format= sets one table's columns:
 
@@ -799,8 +813,8 @@ any list it reads, has too many note columns.
 See /Choosing the columns/ under /Table Format/.
 
 #+begin_src elisp
-(setq vidiot-gt-list-format "%# %S %n %t %l %d %v %T")        ; Default
-(setq vidiot-gt-summary-format "%s %k %S %n %t %l %d %v %T")  ; Default
+(setq vidiot-gt-list-format "%# %S %n %t %l %d %v %T<40>")             ; Default
+(setq vidiot-gt-summary-format "%s<30> %k %S %n %t %l %d %v %T<40>")  ; Default
 #+end_src
 
 ** Summary Directive
@@ -813,8 +827,7 @@ See /Choosing the columns/ under /Table Format/.
 
 #+begin_src elisp
 (setq vidiot-gt-subscriptions-directive "#+VIDIOT-GT_SUBSCRIPTIONS")  ; Default
-(setq vidiot-gt-subscriptions-format "%c %k %n %V %D %d %T %u %i")  ; Default
-(setq vidiot-gt-subscriptions-width 40)  ; Default: widest name, description or title
+(setq vidiot-gt-subscriptions-format "%c<40> %k %n %V %D<40> %d %T<40> %u %i")  ; Default
 (setq vidiot-gt-subscriptions-user-column-names '("notes"))  ; Default: your columns
 #+end_src
 

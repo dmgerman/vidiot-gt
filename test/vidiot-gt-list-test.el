@@ -664,7 +664,7 @@ so an unrelated table further down was parsed, deleted, and replaced."
         (should (string-match-p "| c | d |" text))
         ;; And the fetched table landed under its own directive.
         (should (string-match-p
-                 "VIDIOT-GT_LIST:.*\n| # .*\n|-.*\n| 0 " text))))))
+                 "VIDIOT-GT_LIST:.*\n| # .*\n|-.*\n\\(| .*<40>.*\n\\)?| 0 " text))))))
 
 (ert-deftest vidiot-gt-test/unrelated-table-with-seven-columns-untouched ()
   "The guard does not depend on the other table having few columns."
@@ -719,8 +719,8 @@ so an unrelated table further down was parsed, deleted, and replaced."
       ;; followed by its own two-row table.
       (should (equal (length (vidiot-gt-test--parsed-rows)) 4))
       (goto-char (point-min))
-      (should (re-search-forward "PL_ONE :scraped=[^\n]*\n| # .*\n|-.*\n| 1 .*\n| 0 .*\n" nil t))
-      (should (re-search-forward "PL_TWO :scraped=[^\n]*\n| # .*\n|-.*\n| 1 .*\n| 0 .*\n" nil t)))))
+      (should (re-search-forward "PL_ONE :scraped=[^\n]*\n| # .*\n|-.*\n\\(| .*<40>.*\n\\)?| 1 .*\n| 0 .*\n" nil t))
+      (should (re-search-forward "PL_TWO :scraped=[^\n]*\n| # .*\n|-.*\n\\(| .*<40>.*\n\\)?| 1 .*\n| 0 .*\n" nil t)))))
 
 ;;; :newest filter
 
