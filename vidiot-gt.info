@@ -676,15 +676,17 @@ in your init file, after both are loaded, or load the file:
 
    The first time, browser-gt asks you in the browser whether it may
 read that tab; allow it, and the reading goes on.  If the page cannot be
-read within five minutes, a message says so; then stop the update with
-‘M-x vidiot-gt-cancel’.  The tab stays open afterwards; close it when
+read within five minutes, the update ends, your table stays as it was,
+and a message says why.  The tab stays open afterwards; close it when
 you like.
 
    _Writing your own reader_.  ‘vidiot-gt-subscriptions-reader’ is
-called with one argument, a function.  Call that function, now or later,
-with your channels: a list of plists with ‘:title’, ‘:handle’ (‘@name’),
-‘:url’ (full, or relative to the site, such as ‘/@name’), ‘:subscribers’
-and ‘:description’.
+called with two functions.  Call the first, now or later, with your
+channels: a list of plists with ‘:title’, ‘:handle’ (‘@name’), ‘:url’
+(full, or relative to the site, such as ‘/@name’), ‘:subscribers’ and
+‘:description’.  If you cannot get them, call the second with a message
+saying why: the update then ends, and the table stays as it was.
+Anything that is not such a list counts as a failure too.
 
 
 File: vidiot-gt.info,  Node: How tables look,  Next: Subtitle files,  Prev: Subscriptions,  Up: Top
@@ -1104,17 +1106,17 @@ Node: While it runs20507
 Node: Summaries21612
 Node: Subscriptions24203
 Node: Reading your subscriptions from your browser27666
-Node: How tables look29472
-Node: The columns29695
-Node: Choosing the columns31201
-Node: Changing the headings and lines33794
-Node: Subtitle files35196
-Node: Settings36943
-Node: API quota39830
-Node: Troubleshooting41959
-Node: Tables from earlier versions44551
-Node: Info manual45513
-Node: License46086
+Node: How tables look29632
+Node: The columns29855
+Node: Choosing the columns31361
+Node: Changing the headings and lines33954
+Node: Subtitle files35356
+Node: Settings37103
+Node: API quota39990
+Node: Troubleshooting42119
+Node: Tables from earlier versions44711
+Node: Info manual45673
+Node: License46246
 
 End Tag Table
 

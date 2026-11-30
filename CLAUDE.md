@@ -346,6 +346,11 @@ touch it.
   link (`vidiot-gt--extract-channel-handle`: absolute or `/@name`,
   percent-decoded, any script) and is the key rows are matched on,
   case-insensitively.
+- The reader is called with CALLBACK and ERRBACK (`vidiot-gt--update-subscriptions`,
+  `with-channels`): ERRBACK, or channels that fail `vidiot-gt--channels-p`,
+  end the update with "vidiot-gt: subscriptions not updated: ..." and
+  change nothing (transactional, user 2026-11-30); in the background
+  the job's overlay is deleted.  An answer after a cancel is ignored.
 - `vidiot-gt-subscriptions-reader` is nil here; browser-gt sets it
   (bead emacs-7q7).  vidiot-gt must not depend on browser-gt.  `C-u`
   without a reader is a `user-error`.

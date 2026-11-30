@@ -11,7 +11,9 @@
 ;; Load it after vidiot-gt and browser-gt, or copy it into your init
 ;; file.  Then C-u C-c C-c on a #+VIDIOT-GT_SUBSCRIPTIONS: line opens
 ;; the page in your browser (unless a tab already shows it), scrolls it
-;; to the end, reads the channels and updates the table.
+;; to the end, reads the channels and updates the table.  When the page
+;; cannot be read within five minutes, the update ends and the table
+;; stays as it was.
 
 ;;; Code:
 
@@ -66,37 +68,39 @@
                              :result))
              :result))
 
-(defun my-youtube-subscriptions (callback)
+(defun my-youtube-subscriptions (callback errback)
   "Read the channels you subscribe to from your browser; give them to CALLBACK.
-For `vidiot-gt-subscriptions-reader'."
+When they cannot be read within five minutes, or reading fails, call
+ERRBACK with a message instead.  For `vidiot-gt-subscriptions-reader'."
   (unless (my-youtube-channels-tab)
     (browser-gt-browse-url "https://www.youtube.com/feed/channels"))
-  (my-youtube--step #'my-youtube--start callback (+ (float-time) 300)))
+  (my-youtube--step #'my-youtube--start callback errback (+ (float-time) 300)))
 
-(defun my-youtube--step (fn callback deadline)
-  "Call FN with CALLBACK and DEADLINE in a second, unless DEADLINE is past.
+(defun my-youtube--step (fn callback errback deadline)
+  "Call FN with CALLBACK, ERRBACK and DEADLINE in a second, until it is done.
 FN returns non-nil when it is done; nil means try again.  An error, or
-the deadline, ends the reading with a message instead."
+DEADLINE passing, calls ERRBACK with a message instead."
   (run-with-timer
    1 nil
    (lambda ()
      (condition-case err
          (cond
           ((> (float-time) deadline)
-           (message "Could not read your subscriptions from the browser; M-x vidiot-gt-cancel"))
-          ((not (funcall fn callback))
-           (my-youtube--step fn callback deadline)))
-       (error (message "Reading your subscriptions failed: %s; M-x vidiot-gt-cancel"
-                       (error-message-string err)))))))
+           (funcall errback "the browser did not show your subscriptions in time"))
+          ((not (funcall fn callback errback deadline))
+           (my-youtube--step fn callback errback deadline)))
+       (error (funcall errback (format "reading the page failed: %s"
+                                       (error-message-string err))))))))
 
-(defun my-youtube--start (callback)
-  "Start scrolling the channels tab, then wait for the end; CALLBACK gets the channels.
-Return nil when the tab is not ready, or does not answer yet."
+(defun my-youtube--start (callback errback deadline)
+  "Start scrolling the channels tab, then read it for CALLBACK.
+ERRBACK and DEADLINE are as for `my-youtube--step'.  Return nil when
+the tab is not ready, or does not answer yet."
   (let ((tab (my-youtube-channels-tab)))
     (when (and (equal (plist-get tab :status) "complete")
                (member (my-youtube-eval tab my-youtube-scroll-js) '("started" "running")))
-      (my-youtube--step (lambda (callback) (my-youtube--read tab callback))
-                        callback (+ (float-time) 300))
+      (my-youtube--step (lambda (callback _errback _deadline) (my-youtube--read tab callback))
+                        callback errback deadline)
       t)))
 
 (defun my-youtube--read (tab callback)

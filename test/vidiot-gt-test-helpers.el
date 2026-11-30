@@ -748,7 +748,11 @@ feed fails."
 
 (defun vidiot-gt-test--reader-of (channels)
   "Return a subscription reader that gives CHANNELS."
-  (lambda (callback) (funcall callback channels)))
+  (lambda (callback _errback) (funcall callback channels)))
+
+(defun vidiot-gt-test--failing-reader (message)
+  "Return a subscription reader that fails with MESSAGE."
+  (lambda (_callback errback) (funcall errback message)))
 
 (defun vidiot-gt-test--subscription-rows ()
   "Return the rows of the subscriptions table, as alists by column name."

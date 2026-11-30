@@ -70,12 +70,14 @@ videos, description, last, latest, subscribers, channel-id)."
 
 (defvar vidiot-gt-subscriptions-reader nil
   "Function that reads the user's subscribed channels, or nil.
-It is called with one argument, a function to call with the channels:
-a list of plists with :title, :handle (@name), :url, :subscribers and
-:description.  The YouTube API cannot list subscriptions without the
-user's sign-in, so another package that can read them (from the user's
-browser, for example) sets this.  \\[universal-argument] on a
-subscriptions table calls it.")
+It is called with two functions, CALLBACK and ERRBACK, and calls one
+of them, now or later.  CALLBACK takes the channels: a list of plists
+with :title, :handle (@name), :url, :subscribers and :description.
+ERRBACK takes a message saying why there are none; the update then
+ends and nothing changes.  The YouTube API cannot list subscriptions
+without the user's sign-in, so another package that can read them
+\(from the user's browser, for example) sets this.
+\\[universal-argument] on a subscriptions table calls it.")
 
 ;;; Subscriptions
 ;;
@@ -223,6 +225,16 @@ When the format gives widths, their cookie row follows the separator."
                                                    (downcase (cdr (assoc 'title b))))))
                       "\n")
            "\n")))
+
+(defun vidiot-gt--channels-p (channels)
+  "Return non-nil when CHANNELS is what a reader must give.
+That is a list of plists, each with a :url or a :handle."
+  (and (listp channels)
+       (seq-every-p (lambda (c)
+                      (and (consp c) (keywordp (car c))
+                           (or (stringp (plist-get c :url))
+                               (stringp (plist-get c :handle)))))
+                    channels)))
 
 (defun vidiot-gt--subscriptions-merge (rows channels)
   "Return ROWS updated with CHANNELS, the user's subscriptions now.
@@ -433,19 +445,27 @@ the list of subscriptions is first read with
          (rows (cdr (vidiot-gt--subscriptions-table-at-directive)))
          (start (point-marker))
          (with-channels
-          (lambda (go)
+          ;; GO gets the rows to update; FAIL a message, and then
+          ;; nothing changes.
+          (lambda (go fail)
             (if full
                 (funcall vidiot-gt-subscriptions-reader
                          (lambda (channels)
-                           (funcall go (vidiot-gt--subscriptions-merge rows channels))))
-              (funcall go rows)))))
+                           (if (vidiot-gt--channels-p channels)
+                               (funcall go (vidiot-gt--subscriptions-merge rows channels))
+                             (funcall fail "the reader gave something that is not a list of channels")))
+                         fail)
+              (funcall go rows))))
+         (failed (lambda (message)
+                   (message "vidiot-gt: subscriptions not updated: %s" message))))
     (if (not (vidiot-gt--async-p))
         (funcall with-channels
                  (lambda (merged)
                    (save-excursion
                      (goto-char start)
                      (vidiot-gt--write-subscriptions
-                      (vidiot-gt--subscriptions-details-sync merged) body time))))
+                      (vidiot-gt--subscriptions-details-sync merged) body time)))
+                 failed)
       (let ((ov (vidiot-gt--make-job 'running "updating...")))
         (let ((request
                (lambda (fetch)
@@ -459,19 +479,25 @@ the list of subscriptions is first read with
           (condition-case err
               (funcall with-channels
                        (lambda (merged)
-                         (vidiot-gt--subscriptions-details-async
-                          merged
-                          (funcall request #'vidiot-gt--fetch-json-async)
-                          (funcall request #'vidiot-gt--fetch-feed-async)
-                          (lambda (done)
-                            (when (vidiot-gt--job-live-p ov)
-                              (with-current-buffer (overlay-buffer ov)
-                                (vidiot-gt--keeping-point-on-rows
-                                  (save-excursion
-                                    (goto-char (overlay-start ov))
-                                    (beginning-of-line)
-                                    (vidiot-gt--write-subscriptions done body time))))
-                              (delete-overlay ov))))))
+                         ;; A reader may answer after the job was cancelled.
+                         (when (vidiot-gt--job-live-p ov)
+                           (vidiot-gt--subscriptions-details-async
+                            merged
+                            (funcall request #'vidiot-gt--fetch-json-async)
+                            (funcall request #'vidiot-gt--fetch-feed-async)
+                            (lambda (done)
+                              (when (vidiot-gt--job-live-p ov)
+                                (with-current-buffer (overlay-buffer ov)
+                                  (vidiot-gt--keeping-point-on-rows
+                                    (save-excursion
+                                      (goto-char (overlay-start ov))
+                                      (beginning-of-line)
+                                      (vidiot-gt--write-subscriptions done body time))))
+                                (delete-overlay ov))))))
+                       (lambda (message)
+                         (when (vidiot-gt--job-live-p ov)
+                           (delete-overlay ov)
+                           (funcall failed message))))
             (error (delete-overlay ov)
                    (signal (car err) (cdr err)))))))))
 

@@ -105,7 +105,7 @@ and without nesting a call per row, however many there are."
   "When starting a background update fails, its line is not left marked
 as updating."
   (let ((failing-feed nil))
-    (vidiot-gt-test--with-subscriptions (lambda (_callback) (error "Reader failed"))
+    (vidiot-gt-test--with-subscriptions (lambda (_callback _errback) (error "Reader failed"))
       (cl-letf (((symbol-function 'vidiot-gt--async-p) (lambda () t)))
         (with-temp-buffer
           (org-mode)
@@ -154,7 +154,7 @@ a name of one of its own columns is refused."
   "Without C-u the reader is not called, and channels with an ID are not
 looked up again: one details request and the feeds."
   (let ((failing-feed nil))
-    (vidiot-gt-test--with-subscriptions (lambda (_cb) (error "should not be called"))
+    (vidiot-gt-test--with-subscriptions (lambda (_cb _eb) (error "should not be called"))
       (with-temp-buffer
         (org-mode)
         (insert "#+VIDIOT-GT_SUBSCRIPTIONS:\n"
@@ -283,7 +283,7 @@ rewrite would lose them.  So is a code that is not a field."
 in the format's; keywords and notes are kept."
   (let ((failing-feed nil)
         (vidiot-gt-subscriptions-format "%c %k %n %d %T %i"))
-    (vidiot-gt-test--with-subscriptions (lambda (_cb) (error "should not be called"))
+    (vidiot-gt-test--with-subscriptions (lambda (_cb _eb) (error "should not be called"))
       (with-temp-buffer
         (org-mode)
         (insert "#+VIDIOT-GT_SUBSCRIPTIONS:\n"
@@ -298,5 +298,83 @@ in the format's; keywords and notes are kept."
           (should (equal (cdr (assoc 'keyword alpha)) "emacs"))
           (should (equal (cdr (assoc 'notes alpha)) '("good")))
           (should (equal (cdr (assoc 'last alpha)) "2026-11-29")))))))
+
+;;; A reader that fails: the update ends, and nothing changes
+
+(defconst vidiot-gt-test--subscriptions-table
+  (concat "#+VIDIOT-GT_SUBSCRIPTIONS: :scraped=2026-11-01T09:00:00+09:00\n"
+          "| channel | keyword | notes | videos | description | last | latest | subscribers | channel-id |\n"
+          "|-\n"
+          "| [[https://www.youtube.com/@alpha][Alpha Channel]] | emacs | good |  |  |  |  |  | UCalpha |\n")
+  "A subscriptions table, updated once.")
+
+(defmacro vidiot-gt-test--with-messages (&rest body)
+  "Run BODY; return the messages it showed, oldest first."
+  (declare (indent 0))
+  `(let ((shown nil))
+     (cl-letf (((symbol-function 'message)
+                (lambda (format &rest args)
+                  (when format (push (apply #'format format args) shown)))))
+       ,@body)
+     (nreverse shown)))
+
+(ert-deftest vidiot-gt-test/subscriptions-reader-fails ()
+  "A reader that fails leaves the table and :scraped as they were, and
+says why."
+  (let ((failing-feed nil))
+    (vidiot-gt-test--with-subscriptions (vidiot-gt-test--failing-reader "the browser did not answer")
+      (with-temp-buffer
+        (org-mode)
+        (insert vidiot-gt-test--subscriptions-table)
+        (goto-char (point-min))
+        (let ((shown (vidiot-gt-test--with-messages (vidiot-gt-update-at-point '(4)))))
+          (should (equal (buffer-string) vidiot-gt-test--subscriptions-table))
+          (should (seq-some (lambda (m) (string-match-p "not updated: the browser did not answer" m))
+                            shown))
+          (should-not requests))))))
+
+(ert-deftest vidiot-gt-test/subscriptions-reader-fails-in-the-background ()
+  "In the background, a failing reader ends the job: no line stays
+updating, and nothing changes."
+  (let ((failing-feed nil))
+    (vidiot-gt-test--with-subscriptions (vidiot-gt-test--failing-reader "no answer")
+      (cl-letf (((symbol-function 'vidiot-gt--async-p) (lambda () t)))
+        (with-temp-buffer
+          (org-mode)
+          (insert vidiot-gt-test--subscriptions-table)
+          (goto-char (point-min))
+          (vidiot-gt-update-at-point '(4))
+          (should-not (vidiot-gt--jobs))
+          (should (equal (buffer-string) vidiot-gt-test--subscriptions-table)))))))
+
+(ert-deftest vidiot-gt-test/subscriptions-reader-gives-no-channels ()
+  "What is not a list of channels is a failure, not a table to write."
+  (let ((failing-feed nil))
+    (dolist (bad '("text" ("not a plist") ((:title "No address"))))
+      (vidiot-gt-test--with-subscriptions (vidiot-gt-test--reader-of bad)
+        (with-temp-buffer
+          (org-mode)
+          (insert vidiot-gt-test--subscriptions-table)
+          (goto-char (point-min))
+          (vidiot-gt-update-at-point '(4))
+          (should (equal (buffer-string) vidiot-gt-test--subscriptions-table)))))))
+
+(ert-deftest vidiot-gt-test/subscriptions-reader-answers-after-cancel ()
+  "An answer that comes after the update was cancelled is ignored."
+  (let* ((failing-feed nil)
+         (later nil)
+         (reader (lambda (callback _errback) (setq later callback))))
+    (vidiot-gt-test--with-subscriptions reader
+      (cl-letf (((symbol-function 'vidiot-gt--async-p) (lambda () t)))
+        (with-temp-buffer
+          (org-mode)
+          (insert vidiot-gt-test--subscriptions-table)
+          (goto-char (point-min))
+          (vidiot-gt-update-at-point '(4))
+          (should (vidiot-gt--jobs))
+          (vidiot-gt-cancel)
+          (funcall later vidiot-gt-test--channels)
+          (should-not requests)
+          (should (equal (buffer-string) vidiot-gt-test--subscriptions-table)))))))
 
 ;;; vidiot-gt-subscriptions-test.el ends here

@@ -501,15 +501,17 @@ Then =C-u C-c C-c= on your subscriptions table:
 
 The first time, browser-gt asks you in the browser whether it may read
 that tab; allow it, and the reading goes on.  If the page cannot be
-read within five minutes, a message says so; then stop the update with
-=M-x vidiot-gt-cancel=.  The tab stays open afterwards; close it when
+read within five minutes, the update ends, your table stays as it was,
+and a message says why.  The tab stays open afterwards; close it when
 you like.
 
 /Writing your own reader/.  =vidiot-gt-subscriptions-reader= is called
-with one argument, a function.  Call that function, now or later, with
-your channels: a list of plists with =:title=, =:handle= (=@name=),
-=:url= (full, or relative to the site, such as =/@name=),
-=:subscribers= and =:description=.
+with two functions.  Call the first, now or later, with your channels:
+a list of plists with =:title=, =:handle= (=@name=), =:url= (full, or
+relative to the site, such as =/@name=), =:subscribers= and
+=:description=.  If you cannot get them, call the second with a
+message saying why: the update then ends, and the table stays as it
+was.  Anything that is not such a list counts as a failure too.
 
 * How tables look
 
