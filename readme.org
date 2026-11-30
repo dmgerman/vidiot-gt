@@ -7,522 +7,427 @@
 #+texinfo_dir_title: vidiot-gt: (vidiot-gt).
 #+texinfo_dir_desc: Manage YouTube playlist tables in org-mode files.
 
-An Emacs package for managing YouTube playlists in org-mode
-files.
+Keep tables of YouTube videos in your org files, and keep track of
+what you have watched.
 
-Youtube is full of interesting videos and playlists, but youtube does not make it easy to keep track of what you are watching. And it does not make it easy to query a given playlist.
+YouTube makes it hard to follow the videos you care about.  Say you
+watch CBC's "About That", with Andrew Chang: it has no playlist of
+its own, and the CBC News channel it lives in has more than 20,000
+videos.  With vidiot-gt you write one line in an org file: the
+channel, a regular expression the titles must match, and how many of
+the newest videos you want.
 
-For example, I like watching CBC's "About That" hosted by Andrew Change. videos. Unfortunately he does not have a specific playlist and worse, the entire playlist of CBC News is 20k videos.
+#+begin_src org
+,#+VIDIOT-GT_LIST: https://www.youtube.com/@CBCNews/videos :match="About That" :newest=5
+#+end_src
 
-You add the following line to a youtube file. It indicates the address of the playlist, a regular expression that the title must match (in this case "About That", and the maximum number of videos to download (newest 10 in this case).
-There are other query parameters (see documentation below).
+Press =C-c C-c= on that line (see [[*Installation]]), and vidiot-gt
+fetches the matching videos and writes a table under it:
 
-#+begin_example
-,#+VIDIOT-GT_LIST: https://www.youtube.com/@CBCNews/videos  :match="About That"  :newest=10
-#+end_example
+#+begin_src org
+,#+VIDIOT-GT_LIST: https://www.youtube.com/@CBCNews/videos :match="About That" :newest=5 :channel-id=UCuFFtHWoLl5fauMMD5Ww2jA :scraped=2026-11-30T11:19:12+09:00
+|     # | status | date | notes | type  | duration |  published | video       | title                                                                             |
+|-------+--------+------+-------+-------+----------+------------+-------------+-----------------------------------------------------------------------------------|
+|       |        |      |       |       |          |            |             | <40>                                                                              |
+| 14413 |        |      |       | video |    12:44 | 2026-11-24 | [[https://www.youtube.com/watch?v=PN-G1V1GSeg][PN-G1V1GSeg]] | Why Nvidia couldn't afford to lose Jensen Huang : About That                      |
+| 14348 |        |      |       | video |     9:23 | 2026-11-19 | [[https://www.youtube.com/watch?v=vDYM6MRaPYo][vDYM6MRaPYo]] | Who will win the battle over Trump’s ‘Trash Island’? : About That                 |
+| 14292 |        |      |       | video |    12:58 | 2026-11-14 | [[https://www.youtube.com/watch?v=3fxWjzVonZ0][3fxWjzVonZ0]] | How China keeps getting its hands on Nvidia's AI chips : About That               |
+| 14209 |        |      |       | video |    11:35 | 2026-11-07 | [[https://www.youtube.com/watch?v=t64YdC_B7vY][t64YdC_B7vY]] | Will Canada’s $36B gamble fix its productivity problem? : About That              |
+| 14178 |        |      |       | video |    10:50 | 2026-11-05 | [[https://www.youtube.com/watch?v=0ZwJkDEJ3Wo][0ZwJkDEJ3Wo]] | Midterms ‘bluenami’: The exact moment Trump lost control of Congress : About That |
+#+end_src
 
-Then you run the command: ~vidiot-gt-update-all~ then it add below a list of videos that match the :match and :newest expressions. The columns are: number of video in the playlist,
-user column, user column, length, date of publication, link, and title.
-
-#+begin_example
-,#+VIDIOT-GT_LIST: https://www.youtube.com/@CBCNews/videos  :match="About That"  :newest=10
-| 19638 |                 |    |  4:39 | 2026-08-28 | [[https://www.youtube.com/watch?v=k4TrxKiCf_8][k4TrxKiCf_8]] | Will Bessent's bond market intervention make U.S. inflation worse? : About That |
-| 19679 |                 |    |  2:57 | 2026-08-31 | [[https://www.youtube.com/watch?v=xbxQ4WtQJAk][xbxQ4WtQJAk]] | Can Iran really launch sea mines from rockets? : About That                     |
-| 19701 |                 |    |  2:58 | 2026-09-01 | [[https://www.youtube.com/watch?v=abQPVmJq4JA][abQPVmJq4JA]] | Canada poaches top American talent : About That                                 |
-| 19730 |                 |    | 11:53 | 2026-09-02 | [[https://www.youtube.com/watch?v=TBCQP-CnEUQ][TBCQP-CnEUQ]] | Why the Nepal flash flood was almost impossible to predict : About That         |
-| 19753 |                 |    |  2:59 | 2026-09-03 | [[https://www.youtube.com/watch?v=ciziciv0nKI][ciziciv0nKI]] | Why you can’t predict a disaster like Nepal’s flood : About That                |
-| 19768 |                 |    |  2:47 | 2026-09-04 | [[https://www.youtube.com/watch?v=fscVV9XtT7g][fscVV9XtT7g]] | The Netherlands takes its gold out of the U.S. : About That                     |
-| 19838 |                 |    |  9:15 | 2026-09-09 | [[https://www.youtube.com/watch?v=jmdvgnd0OLg][jmdvgnd0OLg]] | Can Canada actually win a trade war with the U.S.? : About That                 |
-| 19862 |                 |    |  2:31 | 2026-09-10 | [[https://www.youtube.com/watch?v=1pPdE-JNXdg][1pPdE-JNXdg]] | Inside the French museum art heist : About That                                 |
-| 19967 |                 |    | 13:40 | 2026-09-15 | [[https://www.youtube.com/watch?v=cPgwnUr1sbE][cPgwnUr1sbE]] | A reasonable person's guide to how AI destroys humanity : About That            |
-| 19992 |                 |    |  2:59 | 2026-09-16 | [[https://www.youtube.com/watch?v=aJAtsx6dP94][aJAtsx6dP94]] | Can Iran replicate a U.S. underwater drone? : About That                        |
-#+end_example
-
-The second and third column are for you to make notes. Rows with info in those columns will be left untouched. that way you can keep track of which videos you have watched
-while allowing you to update the playlist.
+The =status=, =date= and =notes= columns are yours: mark what you
+watched, when, and what you thought.  Press =C-c C-c= again next week
+and the new episodes are added; everything you wrote stays.  (The
+=<40>= row under the headings tells org to show titles 40 characters
+wide; see /Widths/.)
 
 * Features
 
-- Turn any YouTube playlist or channel URL into an org-mode table that
-  refreshes with a single command.
-- Two update commands: buffer-wide (=vidiot-gt-update-all=) or just
-  the single playlist at point (=vidiot-gt-update-at-point=).
-- Columns 2 and 3 are yours: use them for =watched=, =to-review=,
-  ratings, priorities, running commentary --- whatever fits your
-  workflow.  Annotations survive every update.
-- A row you annotated remains in the table even after the video is no
-  longer fetched --- removed from the playlist, or excluded by a later
-  change to a filter.  It keeps the index it already had and its
-  position in the table, so annotations are never silently lost.
-  Unannotated rows that are no longer fetched are removed, so the
-  table does not accumulate obsolete rows.
-- Per-directive filters: =:offset=N= (skip the first N videos),
-  =:newest=N= (keep only the N newest), =:min-length=N= (keep only
-  videos of at least N minutes), =:since=DATE= (keep only videos
-  published on or after DATE), and =:match=REGEXP= (keep only videos
-  whose title matches).  Combine them in any order; malformed forms
-  are rejected before any API call.
-- =:newest= and =:since= stop fetching early, so retrieving a few
-  videos from a 20,000-video channel costs about two requests instead
-  of about 800.
-- Works uniformly on individual playlists and on whole channels
-  (=@handle= URLs are resolved to the channel's uploads playlist).
+- Turn any YouTube playlist or channel into an org table, refreshed
+  with one key.
+- Write in the table: a status for each video (watched, in progress,
+  later, ...) and notes in columns you name.  Updates never lose them,
+  even when a video leaves the playlist.
+- Choose the videos: the newest N, those since a date, at least N
+  minutes long, titles matching a regular expression, only videos or
+  only live streams.
+- Cheap on huge channels: the 20 newest videos of a 20,000-video
+  channel cost about two API requests, and a refresh fetches only
+  what is new.
+- Summaries: the newest videos of all your lists in one table, such as
+  "what came out this week, that I have not watched".  What you write
+  there goes back to the lists.
 - A table of the channels you subscribe to, with each one's latest
-  upload; see [[*6. Subscriptions]].
-- Cleans up YouTube subtitle (WebVTT) files; see [[*Subtitle Files]].
+  upload, sorted into topics with your own keywords.
+- Choose the columns, their order and their widths.
+- Updates run in the background: keep working while they fetch.
+- Cleans up YouTube subtitle (WebVTT) files.
 
 * Installation
 
-** 1. Get a YouTube API Key
+You need Emacs 30.1 or later, an internet connection, and a YouTube
+Data API key.
 
-1. Go to [[https://console.developers.google.com/][Google Cloud Console]]
-2. Create a new project or select an existing one
-3. Enable the *YouTube Data API v3*
-4. Create credentials (API key)
-5. Copy your API key
+** 1. Get a YouTube API key
 
-** 2. Install the Package
+1. Go to the [[https://console.developers.google.com/][Google Cloud Console]].
+2. Create a project, or select one.
+3. Enable the *YouTube Data API v3*.
+4. Create credentials: an API key.
+5. Copy the key.
 
-Place the =vidiot-gt*.el= files in a directory on your Emacs load path,
-then add to your init file:
+The key is free; it comes with a daily quota that normal use stays
+far inside (see [[*API quota]]).
+
+** 2. Install the package
+
+Put the =vidiot-gt*.el= files in a directory on your Emacs load path,
+and add to your init file:
 
 #+begin_src elisp
 (require 'vidiot-gt)
+(add-hook 'org-ctrl-c-ctrl-c-hook #'vidiot-gt-ctrl-c-ctrl-c)
 #+end_src
 
-** 3. Configure API Key
+The second line makes =C-c C-c= on a vidiot-gt line update its table.
+It only takes over on those lines: anywhere else, including inside the
+tables, =C-c C-c= does what it always does (in a table, it realigns).
 
-Two options for providing the API key:
+** 3. Give vidiot-gt your API key
 
-*Option A: Using authinfo (recommended for security)*
+*In your authinfo file (recommended)*
 
-Emacs keeps passwords in authinfo files, read by =auth-source=.  Add
-one line for the key, with any login, to your authinfo file:
+Emacs keeps passwords in authinfo files.  Add one line with the key;
+the login can be anything:
 
 #+begin_example
 machine youtube.com login me password YOUR-API-KEY-HERE
 #+end_example
 
-- Use =~/.authinfo.gpg=, which Emacs encrypts with GnuPG when it saves
-  it, rather than the plain-text =~/.authinfo=.  The files Emacs reads
-  are listed in =auth-sources=.
-- =machine= must be =vidiot-gt-host-key= (=youtube.com=).  The login
-  can be anything: vidiot-gt takes the first entry for that machine.
-  If you have several, set =vidiot-gt-user-name= to the login to use.
-- Emacs remembers what it read.  After editing the file, run
+- Use =~/.authinfo.gpg=, which Emacs encrypts when it saves it, rather
+  than the plain-text =~/.authinfo=.  The files Emacs reads are listed
+  in =auth-sources=.
+- If you have several entries for =youtube.com=, vidiot-gt takes the
+  first; set =vidiot-gt-user-name= to the login of the one to use.  To
+  use another machine name, set =vidiot-gt-host-key=.
+- Emacs remembers what it read: after editing the file, run
   =M-x auth-source-forget-all-cached=.
-- =M-x vidiot-gt-check-api-key= says where the key was found (authinfo
-  or the variable below), without showing it.
+- =M-x vidiot-gt-check-api-key= tells you where your key was found,
+  without showing it.
 
-The key is read from authinfo each time it is needed, so it never
-sits in your configuration.
+The key is read from the file each time it is needed, so it never sits
+in your configuration.
 
-*Option B: Using Emacs customization*
-
-Set the key in your init file:
+*In your configuration*
 
 #+begin_src elisp
 (setq vidiot-gt-api-key "YOUR-API-KEY-HERE")
 #+end_src
 
-Or set it interactively:
+or =M-x customize-variable RET vidiot-gt-api-key RET=.
 
-#+begin_example
-M-x customize-variable RET vidiot-gt-api-key RET
-#+end_example
+* Your first list
 
-* Usage
+1. In an org file, write a =#+VIDIOT-GT_LIST:= line with a playlist or
+   channel address:
 
-** 1. Add Playlist References
+   #+begin_src org
+   ,* My Playlist
+   ,#+VIDIOT-GT_LIST: https://www.youtube.com/playlist?list=PLPdNX2arS9MYUGoIp0qogtHZ3fXu46GQt
 
-In an org-mode file, add a =#+VIDIOT-GT_LIST:= directive with a
-playlist URL or channel URL:
+   ,* A channel
+   ,#+VIDIOT-GT_LIST: https://www.youtube.com/@mynameisandong/videos
+   #+end_src
 
-*Playlist URL:*
+2. Press =C-c C-c= on the line, or run =M-x vidiot-gt-update-at-point=
+   there.  =M-x vidiot-gt-update-all= updates every list in the file.
 
-#+begin_src org
-,* My Playlist
+3. The table appears under the line when the videos have arrived.
+   Mark the videos and write your notes in it (see
+   [[*Keeping track of what you watch]]).
 
-,#+VIDIOT-GT_LIST: https://www.youtube.com/playlist?list=PLPdNX2arS9MYUGoIp0qogtHZ3fXu46GQt
-#+end_src
+vidiot-gt adds a few things to your line, such as =:scraped=TIME= and
+=:channel-id=UC...=: it uses them to make the next update cheaper.
+Leave them there.
 
-*Channel URL:*
+* Choosing the videos
 
-#+begin_src org
-,* Channel Videos
+** Playlists and channels
 
-,#+VIDIOT-GT_LIST: https://www.youtube.com/@mynameisandong/videos
-#+end_src
+A list is either a playlist (=youtube.com/playlist?list=...=) or a
+channel (=youtube.com/@name=).  For a channel, the end of the address
+says which uploads you get:
 
-The tab at the end of the URL selects which uploads are fetched:
+| Address ends in    | You get                                 |
+|--------------------+-----------------------------------------|
+| =/videos=          | videos, without shorts or live streams  |
+| =/streams=         | live streams                            |
+| =/shorts=          | shorts                                  |
+| no tab, or another | every upload (videos, streams, shorts)  |
 
-| URL ends in       | Fetches                                 |
-|-------------------+-----------------------------------------|
-| =/videos=         | videos, without shorts or live streams  |
-| =/streams=        | live streams                            |
-| =/shorts=         | shorts                                  |
-| no tab, or another | every upload (videos, streams, shorts) |
+Choosing a tab costs nothing extra.
 
-YouTube keeps a playlist for each of these tabs, so selecting a tab
-costs nothing extra.
+** Filters
 
-*Channel ID*
+Add filters after the address, each as =:name=value=:
 
-The API knows channels by ID, not by handle, so the first update of a
-channel URL looks the handle up (one request) and writes the channel's
-ID on the line:
+- =:newest=N= :: only the =N= newest videos.
+- =:since=DATE= :: only videos published on =DATE= or later.  Write
+  the date =YYYYMMDD= or =YYYY-MM-DD=, or =-7d= for "the last 7 days"
+  (counted in your local dates).  Videos whose date is unknown are
+  left out.
+- =:min-length=N= :: only videos at least =N= minutes long.  Videos
+  whose length is unknown are left out.
+- =:match=REGEXP= :: only videos whose title matches =REGEXP=, an
+  Emacs regular expression; case does not matter.  Quote it when it
+  has spaces: =:match="About That"=.  Without spaces you may leave out
+  the quotes: =:match=National=.
+- =:type=video= or =:type=stream= :: only videos, or only live
+  streams.  A channel address without a tab gets both, so one list can
+  be split this way.
+- =:offset=N= :: skip the =N= oldest videos.  Not together with
+  =:newest=, which counts from the other end.
 
-#+begin_src org
-,#+VIDIOT-GT_LIST: https://www.youtube.com/@sachactube/videos :channel-id=UClT2UAbC6j7TqOWurVhkuHQ :scraped=...
-#+end_src
+Other things you can add to the line:
 
-From then on the ID is used and the handle is not looked up again,
-which halves the cost of a refresh.  The ID comes first: when a line
-has =:channel-id=, the handle in the URL is neither looked up nor
-checked against it.  So if you change the URL to another channel,
-delete =:channel-id= too, or the old channel is still fetched.  You
-may also write =:channel-id= yourself.  It is refused on a
-=playlist?list== URL, which names its playlist directly.
+- =:reverse=t= :: show the oldest video first (by default the newest
+  is first).  Only the order changes, not which videos you get.
+- =:name=TEXT= :: the list's name in summaries (quote it if it has
+  spaces); see [[*Summaries]].
+- =:keyword=WORD= :: a one-word topic for the list, shown in
+  summaries.
+- =:format="..."= :: this table's columns; see [[*Choosing the columns]].
 
-*Optional parameters*
-
-Append =:name=value= parameters directly to the URL (or after a
-space).  Five parameters are recognized:
-
-- =:offset=N= — skip the first =N= videos from the playlist and start
-  the index at =N=.
-- =:newest=N= — keep only the =N= newest videos (the =N= highest
-  indices).  Cannot be combined with =:offset=, which counts from the
-  opposite end.
-- =:min-length=N= — keep only videos whose duration is at least =N=
-  minutes.  Videos with unknown duration are excluded.
-- =:since=DATE= — keep only videos published on =DATE= or later.
-  =DATE= may also be =-Nd=: =N= days before today (your local date).
-  =DATE= is written =YYYYMMDD= or =YYYY-MM-DD=.  Videos with an
-  unknown publication date are excluded.
-- =:name=TEXT= — the list's name in summaries (see /Summaries/);
-  quote it if it has spaces.
-- =:keyword=WORD= — the list's keyword, shown in its rows of
-  summaries; one word.
-- =:format="..."= — this table's columns (see /Choosing the columns/).
-- =:channel-id=UC...= — the channel of a channel URL; written by
-  vidiot-gt after its first lookup (see /Channel ID/ above).
-- =:scraped=TIME= — written by vidiot-gt, not by you: when the list
-  was last scraped.  See /Refreshing since the last scrape/ below.
-- =:type=video= or =:type=stream= — keep only the videos, or only the
-  live streams.  On a channel URL without a tab both are fetched, so
-  one list can be split this way instead of fetching =/videos= and
-  =/streams= separately.
-- =:reverse=t= — show the oldest video first; without it, or with
-  =:reverse=nil=, the newest comes first.
-- =:match=REGEXP= — keep only videos whose title matches =REGEXP=, an
-  Emacs regular expression matched case-insensitively.  Quote the
-  value (=:match="About That"=) whenever it contains spaces; a value
-  with no spaces or quotes may be written bare (=:match=National=).
-
-Filtered videos keep their original position as their index, so gaps
-in the index column reflect where a video sits in the underlying
-playlist.  Index 0 is the *oldest* video; =:newest= therefore yields
-the highest indices, not a fresh numbering from zero.
-
-The table shows the newest video first.  =:reverse=t= shows the
-oldest first instead (=:reverse=nil=, the default, is newest first).
-Only the order changes: the indices, and what =:newest= keeps, stay
-the same.
-
-The filters compose: =:newest= is applied last, to whatever survived
-the others.  So =:newest=10 :match="About That"= means "the 10 newest
-videos whose title matches", not "the videos among the 10 newest that
-match".
-
-Parameters can be combined in any order:
+Filters combine, in any order, and =:newest= comes last:
+=:newest=10 :match="About That"= gives the 10 newest videos whose
+title matches, not those of the 10 newest that match.
 
 #+begin_src org
-,* Recent long videos (skip first 100, keep >= 30 minutes)
-
+,* Recent long videos (skip the 100 oldest, at least 30 minutes)
 ,#+VIDIOT-GT_LIST: https://www.youtube.com/playlist?list=PLPdNX2arS9MYUGoIp0qogtHZ3fXu46GQt:offset=100:min-length=30
 
 ,* One segment of a news channel, this year only
-
 ,#+VIDIOT-GT_LIST: https://www.youtube.com/@CBCNews/videos :since=20260101 :match="About That"
 
 ,* The 20 most recent uploads of a very large channel
-
 ,#+VIDIOT-GT_LIST: https://www.youtube.com/@CBCNews/videos :newest=20
-
-,* The 20 most recent "About That" segments
-
-,#+VIDIOT-GT_LIST: https://www.youtube.com/@CBCNews/videos :newest=20 :match="About That"
 #+end_src
 
-That last directive is the main use of =:newest=.  =@CBCNews= has
-about 20,000 videos, and the three ways of requesting one recurring
-segment differ by two orders of magnitude in cost:
+The =#= column is the video's position in the playlist, counting from
+the oldest, 0.  Filters do not renumber: gaps in =#= are the videos
+you filtered out, and =:newest= gives the highest numbers.
 
-| Directive                    | Requests | Why                                        |
-|------------------------------+----------+--------------------------------------------|
-| =:match="About That"=        | ~800     | Fetches all 20,000 videos, then filters    |
-| =:since=20260101 :match=...= | few      | Stops at the first page predating the date |
-| =:newest=20 :match=...=      | few      | Stops once 20 matches have been found      |
+** Large channels
 
-=:newest= limits the number of videos fetched by the number of rows
-requested rather than by the size of the playlist: pagination stops at
-20 matches regardless of how many videos remain unfetched.  =:since=
-limits it by date instead, and combining the two stops at whichever
-condition is met first.
+=@CBCNews= has about 20,000 videos.  How you ask for one recurring
+segment makes a big difference:
 
-The limitation follows from fetching newest-first: the fewer videos
-match, the more pages must be fetched to find 20 of them.  A segment
-that aired twice in 2019 still requires fetching most of the playlist.
-Add =:since= to bound how far back the search goes.
+| Line                         | API requests | Why                                         |
+|------------------------------+--------------+---------------------------------------------|
+| =:match="About That"=        | about 800    | fetches all 20,000 videos, then filters     |
+| =:since=20260101 :match=...= | a few        | stops at the first page older than the date |
+| =:newest=20 :match=...=      | a few        | stops once it has found 20                  |
 
-*Fetching cost*
+Videos arrive newest first, 50 at a time, so =:newest= and =:since=
+let vidiot-gt stop early.  With both, it stops at whichever comes
+first.  Two cases where it cannot:
 
-Videos arrive 50 per request, and the durations (and types) of the new
-ones among those 50 cost one more request.  Fetching a 20,000-video
-channel in full is therefore up to about 800 requests: slow, though it
-runs in the background, and a real share of the daily quota.  The
-usual costs are much lower; see /API Quota/.
+- =:newest= with a =:match= that few videos satisfy: the rarer the
+  match, the further back it has to look.  A segment that aired twice
+  in 2019 still means fetching most of the channel; add =:since= to
+  limit how far back it goes.
+- =:since= on a playlist (not a channel): a playlist can be in any
+  order, so all of it is fetched.
 
-=:newest= and =:since= reduce the number of requests.  Pages arrive
-newest-first, so fetching stops as soon as =:newest= has enough
-videos, or as soon as a whole page predates =:since=.  =:newest=20= on
-that same channel costs about two requests.  Two limitations:
+When fetching stops early, the =#= numbers are worked out from the
+size YouTube reports for the playlist, which can be off by a few when
+it contains deleted or private videos.  A full fetch counts exactly.
 
-- =:newest= combined with a =:match= that few videos satisfy may still
-  fetch most of the playlist before finding =N= matches.
-- Early stopping on =:since= applies only to channel uploads, which
-  are always in date order.  A manually ordered playlist can list an
-  old video before a recent one, so every page of one is fetched.
+** When vidiot-gt does not understand the line
 
-When fetching stops early, absolute indices come from the playlist
-size the API reports, which can be off by a few on playlists
-containing deleted or private videos.  Fetching in full counts
-exactly.
+Anything after the address that is not a filter stops the update
+with a message naming the text, before anything is fetched: a filter
+vidiot-gt skipped would quietly give you the whole channel.  Write
+each filter exactly =:name=value=, with no space after the name; case
+matters.  For example, all of these are refused:
 
-Parameter values must use =:name=value= exactly (no space between
-=:name= and the value).  Whitespace before the =:= is allowed.
-Names are matched case-sensitively and in full.
+| Line contains          | Why                                  |
+|------------------------+--------------------------------------|
+| =:offset 0=            | a space instead of ~=~               |
+| =:min-length=abc=      | not a number                         |
+| =:since=20261301=      | there is no month 13                 |
+| =:match="About=        | the quote is not closed              |
+| =:match="[unclosed"=   | not a valid regular expression       |
+| =:offst=5=, =:foo=1=   | no such filter                       |
+| =:Offset=5=            | wrong case                           |
+| =:newest=              | no value                             |
+| =URL junk=             | text that is not a filter            |
+| =:offset=1 :newest=5=  | they count from opposite ends        |
 
-*Anything after the URL that is not a recognized parameter is
-refused*: the directive signals a =user-error= naming the text it
-could not interpret, and no API call is made.  Nothing is ever
-silently ignored, because ignoring a filter would quietly produce a
-table for the whole unfiltered playlist.  Refused forms include:
+** What vidiot-gt writes on the line
 
-| Directive text      | Why                              |
-|---------------------+----------------------------------|
-| =:offset 0=         | Space instead of ~=~             |
-| =:min-length=abc=   | Value is not an integer          |
-| =:since=20261301=   | Month 13 is not a date           |
-| =:match="About=     | Unbalanced quote                 |
-| =:match="[unclosed"= | Invalid regexp                  |
-| =:offst=5=          | Misspelled name                  |
-| =:Offset=5=         | Wrong case                       |
-| =:newest=           | Name with no value               |
-| =:foo=1=            | Unknown name                     |
-| =URL junk=          | Trailing text                    |
-| =:offset=1 :newest=5= | Contradictory: opposite ends   |
+- =:scraped=TIME= :: when the list was last updated, in your local
+  time with its offset from UTC.  The next update fetches only what is
+  newer (see [[*Updating]]).
+- =:channel-id=UC...= :: the channel's ID.  The first update of a
+  channel looks the =@name= up, once; after that each update is half
+  as expensive.  vidiot-gt uses the ID, not the =@name=, so if you
+  change the address to another channel, delete =:channel-id= too, or
+  you keep getting the old channel.  You may write it yourself; a
+  playlist address does not take one.
 
-** 2. Generate/Update Tables
+* Keeping track of what you watch
 
-Two interactive commands are available:
+** Status
 
-- =M-x vidiot-gt-update-all= — update every =#+VIDIOT-GT_LIST:=
-  directive in the current buffer.
-- =M-x vidiot-gt-update-at-point= — update only the single directive
-  associated with point.  Two positions are recognized:
-  1. Point is on the =#+VIDIOT-GT_LIST:= line itself.
-  2. Point is anywhere inside a table whose immediately-preceding
-     line is a =#+VIDIOT-GT_LIST:= directive.
+Write in the =status= column what you did with each video:
 
-  Any other position, or a table not directly bound to a directive
-  (e.g. a blank line intervenes), signals a =user-error=.  The
-  command does not search backward across unrelated content, so
-  editing a stray region in the buffer never triggers the wrong
-  playlist's update.  Useful in buffers with many playlists where a
-  full-buffer update would be slow or burn extra API quota.
+| Write    | Meaning                                     |
+|----------+---------------------------------------------|
+| =w=, =W= | watched                                     |
+| =i=, =I= | ignore: not going to watch it               |
+| =p=, =P= | in progress: started, not finished          |
+| =l=, =L= | later: saved for later on purpose           |
+| =d=, =D= | dropped: started, and gave up               |
+| =f=, =F= | favourite                                   |
 
-*In the background*
+Other text is kept too, with no special meaning.  Summaries can leave
+out or show only videos by status, for example everything you have not
+watched yet (see [[*Summaries]]).
 
-Both commands fetch in the background: they return at once, Emacs
-stays usable, and each table is written when its fetch is done.  The
-directive line shows =[vidiot-gt: updating...]= meanwhile.
+** Notes
 
-- You can keep editing, in the same buffer too.  The table is read
-  again just before it is written, so notes you type in it meanwhile
-  are kept, and point stays on the text it was on.
-- If you edit or delete the directive line during the update, the
-  table is not written.  Closing the buffer drops the update.
-- Each table is written as a single undo step.
-- =vidiot-gt-update-all= updates at most =vidiot-gt-max-parallel=
-  (4) lists at once, shows how many are done, and ends with one
-  message, such as =vidiot-gt: updated 4 of 5 lists; failed: @x: ...=.
-  A list that fails is left as it was; the others are written.
-- Updating a list that is already updating is refused.
-- =M-x vidiot-gt-cancel= cancels every update running or queued in
-  the buffer.
+The columns after the status are yours to write in: by default =date=
+(for when you watched, say) and =notes=.  Name them, and choose how
+many, with =vidiot-gt-user-column-names= (see [[*Settings]]).
 
-Set =vidiot-gt-async= to nil to make the commands wait for the
-fetch instead.  In batch Emacs they always wait.
+** What updates keep
 
-To make =C-c C-c= on a =#+VIDIOT-GT_LIST:= line update that
-directive, add =vidiot-gt-ctrl-c-ctrl-c= to =org-ctrl-c-ctrl-c-hook=:
+- Your statuses and notes are never changed by an update.
+- A video you wrote something about stays in the table, even when it
+  is no longer fetched: removed from the playlist, or left out by a
+  filter you changed.  It keeps its place and its =#=.  (Its =#= then
+  says where the video was when it was last fetched; if the playlist
+  changes, it can be off, or equal to another row's.)
+- A video you wrote nothing about goes when it is no longer fetched,
+  so tightening a filter shortens the table.
+- vidiot-gt never removes a row for its status.  To get rid of a row,
+  delete it: an ordinary update does not bring back a deleted video
+  older than the last update; a full update (=C-u=) does.
 
-#+begin_src emacs-lisp
-(add-hook 'org-ctrl-c-ctrl-c-hook #'vidiot-gt-ctrl-c-ctrl-c)
-#+end_src
+* Updating
 
-Only the directive line itself is claimed.  Everywhere else, including
-the table below a directive, =C-c C-c= keeps its usual Org meaning (in
-a table, it realigns).
+** The commands
 
-Either command generates a table below its directive:
+- =C-c C-c= on a vidiot-gt line, or =M-x vidiot-gt-update-at-point= on
+  the line or anywhere in the table right under it, updates that one
+  table.  The table must start on the line right after the vidiot-gt
+  line: with a blank line between them, it is not that line's table,
+  and you get an error instead of an update.
+- =M-x vidiot-gt-update-all= updates every list in the file, then its
+  summaries.  It leaves subscriptions tables alone.
 
-#+begin_src org
-,#+VIDIOT-GT_LIST: https://www.youtube.com/playlist?list=PLPdNX2arS9MYUGoIp0qogtHZ3fXu46GQt
-| 0  |  |  |  7:13 | 2024-01-15 | [[https://www.youtube.com/watch?v=TOg98tz6ZZM][TOg98tz6ZZM]] | Video Title Here |
-| 1  |  |  | 12:45 | 2024-01-20 | [[https://www.youtube.com/watch?v=abc123][abc123]]          | Another Video    |
-#+end_src
+With =C-u= first (=C-u C-c C-c=, =C-u M-x vidiot-gt-update-all=), the
+update is a full one; see below.
 
-** 3. Add Manual Notes
+** Ordinary and full updates
 
-The columns after the first are yours to write in: =date= and =notes=
-by default, named by =vidiot-gt-user-column-names= (see /Note
-Columns/ under /Configuration/).  With the default, columns 2 and 3:
+An ordinary update fetches only what is newer than the last one
+(=:scraped= on the line):
 
-#+begin_src org
-| 0  | watched | important |  7:13 | 2024-01-15 | [[...][...]] | Video Title |
-| 1  |         | to-review | 12:45 | 2024-01-20 | [[...][...]] | Another Video |
-#+end_src
+- On a channel, it usually costs one page of 50 videos: it stops at
+  the first page whose videos are all more than a day older than the
+  last update.  The day allows for videos YouTube reports late
+  (=vidiot-gt-scrape-margin=).
+- New videos are added; the rows already there stay as they are.  A
+  video older than the last update that the table does not have is not
+  added: it was left out before, by a filter.
+- The filters apply to the whole table: change =:match= or =:newest=,
+  and the rows that no longer qualify go (unless you wrote in them).
+- A playlist is not in date order, so all of it is fetched each time;
+  only looking up the new videos' lengths is saved.
+- If the update fails, the table and =:scraped= stay as they were.
 
-These notes are *preserved* on every update, from either command.
+A full update (=C-u=) fetches the list again from scratch.  It
+refreshes every row's title, date, length and type, drops the videos
+the playlist no longer has (unless you wrote in them), and renumbers
+the rows.  An ordinary update notices none of that, so a video deleted
+or renamed on YouTube after it was added is only noticed by a full
+update.  A line without =:scraped= always gets a full update.
 
-** 4. Update Behavior
+** While it runs
 
-*Refreshing since the last scrape*
+Updates run in the background: Emacs stays usable, and the line shows
+=[vidiot-gt: updating...]= until its table is written.
 
-After every successful update vidiot-gt records the time on the
-directive line, as a =:scraped= parameter, in local time with its
-offset from UTC (so it stays exact if your time zone changes):
+- Keep working, in the same file too.  Notes you type in the table
+  meanwhile are kept, and the cursor stays on the text it was on, even
+  when the update moves that row.
+- If you change or delete the vidiot-gt line meanwhile, the table is
+  not written.  Closing the file drops the update.
+- =vidiot-gt-update-all= updates up to 4 lists at once
+  (=vidiot-gt-max-parallel=), shows how many are done, and ends with
+  one message, such as =vidiot-gt: updated 4 of 5 lists; failed: @x:
+  ...=.  A list that fails stays as it was; the others are written.
+- =M-x vidiot-gt-cancel= stops every update of the file.
+- Each table is written as one step, so one =undo= takes the whole
+  update back.
 
-#+begin_src org
-,#+VIDIOT-GT_LIST: https://www.youtube.com/@CBCNews/videos :newest=10 :scraped=2026-11-28T10:53:44+09:00
-#+end_src
+To have the commands wait until the table is written, set
+=vidiot-gt-async= to nil.
 
-The next update fetches only what is newer than that time:
+* Summaries
 
-- On a channel, fetching stops at the first page whose videos were all
-  uploaded more than =vidiot-gt-scrape-margin= (a day) before the
-  last scrape.  A refresh usually costs one page.
-- The existing rows are kept as they are, and the new videos are
-  added.  A video older than the last scrape that the table does not
-  have is not added: it was left out before, by =:newest= or a filter.
-- The filters apply to the whole table, existing rows included: after
-  you change =:match= or =:newest=, rows that no longer qualify are
-  removed (annotated rows are kept, as always).
-- Durations are looked up only for new videos that pass =:match= and
-  =:since=.
-- An ordinary playlist is not in date order, so every page of it is
-  still fetched; only the duration lookups are saved.
-- A failed update leaves both the table and =:scraped= unchanged.
-
-A directive without =:scraped= gets a full scrape.  To scrape a list
-in full again, use a prefix argument: =C-u M-x vidiot-gt-update-at-point=,
-=C-u M-x vidiot-gt-update-all=, or =C-u C-c C-c= on the directive.  A
-full scrape refreshes every row's title, date and duration, drops rows
-the playlist no longer has (unless annotated), and renumbers rows
-from their current playlist positions.  A refresh does none of that,
-so a video deleted or renamed after it was added is only noticed by a
-full scrape.
-
-*Every update*
-
-- New videos are added with their playlist positions as indices.
-- Existing videos retain their manual notes.
-- A row that is no longer fetched --- because it was filtered out by a
-  directive parameter or removed from the playlist --- is kept in the
-  table *only when it carries an annotation* in a note column.  It
-  keeps the index it was last given, and the table is sorted by index
-  (newest first, or oldest first with =:reverse=t=), so it remains in
-  the same position instead of moving to the end.
-- Point stays on the row and cell it was on, even when an update
-  moves that row.
-  Unannotated rows that are no longer fetched are removed, so
-  tightening a filter deletes rows from the table rather than adding
-  to it.
-- A preserved row's index records where that video was positioned when
-  it was last fetched.  If the playlist changes, that number can
-  become inaccurate, or duplicate the index of a fetched row; the
-  fetched row's index is the accurate one.
-- Video metadata (title, date, duration) is refreshed on a full
-  scrape; a refresh keeps the existing rows as they are.
-- The table is realigned (=org-table-align=) after every update, so
-  columns stay sized to their contents.
-
-** 5. Summaries
-
-A summary gathers the newest rows of the lists in a buffer into one
-table, without fetching anything:
+A summary gathers the newest videos of all the lists in a file into
+one table, without fetching anything.  For example, what came out this
+week that you have not watched or set aside:
 
 #+begin_src org
 ,* This week
-,#+VIDIOT-GT_SUMMARY: :since=-7d
-| [[vidiot-gt:7U_wV93PN78][Nate B Jones]] |  |  | 18:04 | 2026-11-27 | [[...][7U_wV93PN78]] | ... |
-| [[vidiot-gt:A9QVsw6RcJs][CBC About That]] |  |  |  2:59 | 2026-11-26 | [[...][A9QVsw6RcJs]] | ... |
+,#+VIDIOT-GT_SUMMARY: :since=-7d :hide="wid"
 #+end_src
 
-- Each row is a copy of a list row, newest first.  Its first cell
-  names the list and links to the row there (=C-c C-o=, or
-  =M-x vidiot-gt-jump-to-source= anywhere on the row).
-- The list's name is its =:name= parameter
-  (=#+VIDIOT-GT_LIST: URL :name="Nate"=), or else the heading it is
-  under.
-- The second column is the list's keyword, its =:keyword= parameter
-  (=#+VIDIOT-GT_LIST: URL :keyword=news=), one word; empty for a list
-  without one.  The note columns follow it.  Summary tables written
-  before this column existed are read as they are, notes included,
-  and get it on their next rebuild (unless =vidiot-gt-user-column-names=
-  is lowered by exactly one before that rebuild: then an old row and
-  a new one have the same number of cells).
+- Each row is a copy of a row of one of your lists, newest first.  Its
+  first cell names the list; follow it (=C-c C-o=, or
+  =M-x vidiot-gt-jump-to-source= anywhere on the row) to go to the row
+  in the list.
+- A list's name is its =:name= (=:name="Nate"=), or else the heading
+  it is under.  Its =:keyword= is shown in the =keyword= column.
 - A video in several lists appears once, from the first of them in
-  the buffer.
-- A summary never reads another summary.
-- =:hide="wid"= leaves out the rows whose status is one of those codes
-  (here watched, ignored and dropped: what is left to watch);
-  =:show="pl"= keeps only those (in progress, later).  Both take
-  status codes (see /Status/), in any case; a summary has one or the
-  other, both is an error.  A blank status, or one with no code, is never shown by
-  =:show= nor hidden by =:hide=.  =:newest= counts the rows left.  A
-  row kept with a warning is never left out.  Lists take neither:
-  they keep every row.
-- Parameters: =:newest=, =:since= (including =-7d=), =:min-length=,
-  =:match=, =:type= and =:reverse=t= (oldest first), as for lists, and
-  =:scope=subtree= to read only the
-  lists in the subtree of the heading the summary is under.  Without
-  it the summary reads the whole buffer.
+  the file.  A summary never reads another summary.
+- Choose the rows with the same filters as lists: =:newest=,
+  =:since= (including =-7d=), =:min-length=, =:match=, =:type= and
+  =:reverse=t=.  =:scope=subtree= reads only the lists under the
+  summary's heading; without it, the whole file.
+- =:hide="wid"= leaves out the videos whose status is one of those
+  letters (here watched, ignored and dropped: what is left to watch).
+  =:show="pl"= shows only those (in progress, later).  Use one or the
+  other, not both.  Case does not matter.  A video with no status, or
+  a status with none of these letters, is never left out by =:hide=
+  nor shown by =:show=.  =:newest= counts the rows that are left.
 
-/Notes/.  A note written in a summary row is copied to its list row
-when that row has none.  The summary row is then just a copy again,
-and goes once the filters no longer select it; the note stays in the
-list, which keeps annotated rows.  A note that cannot be copied,
-because the list row has another note or no list has the video, keeps
-its summary row, marked with =⚠= and named in a message.  The mark
-goes on the first update after the two notes agree.
+/Writing in a summary/.  Write a status or a note in a summary row and
+it goes to the video's row in its list, the next time the summary is
+updated, as long as that row has none.  Once copied, the summary row
+is again a plain copy, and goes when the filters no longer pick it;
+your note stays in the list.  When it cannot be copied (the list's row
+already has a different note, or no list has the video), the summary
+row stays, marked with =⚠=, and a message tells you; a =⚠= row is
+never left out by the filters.  The mark goes once the two notes
+agree.
 
-/Updating/.  =C-c C-c= or =M-x vidiot-gt-update-at-point= on a
-summary rebuilds it from the tables as they are, and records when on
-its line, as =:last-updated= in local time with its offset
-(=:last-updated=2026-11-29T18:00:00+09:00=).  With =C-u= it first
-copies its notes to its lists, then refreshes those lists, then
-rebuilds.  =M-x vidiot-gt-update-all= does the same for every summary
-of the buffer: notes first, lists next, summaries last.  Each rebuild,
-notes copied included, is one undo step.
+/Updating a summary/.  =C-c C-c= on the summary line rebuilds it from
+the lists as they are, and writes the time on the line
+(=:last-updated=...=).  With =C-u=, it first copies its notes to the
+lists, then updates those lists, then rebuilds.  =M-x
+vidiot-gt-update-all= does that for every summary in the file.  Each
+rebuild is one =undo= step.  Summaries cost no API quota.
 
-** 6. Subscriptions
+* Subscriptions
 
 A subscriptions table lists the channels you subscribe to, one row
-each, with its latest upload:
+each, with each one's latest upload:
 
 #+begin_src org
 ,#+VIDIOT-GT_SUBSCRIPTIONS: :scraped=2026-11-30T09:21:10+09:00
@@ -532,16 +437,26 @@ each, with its latest upload:
 | [[https://www.youtube.com/@alpha][Alpha Channel]]    | emacs   |       |     42 | About alpha. | 2026-11-29 | Latest video |        1500 | UCalpha    |
 #+end_src
 
-- =channel= links to the channel.  =keyword= and the note columns
-  are yours: use =keyword= to sort channels into topics (=emacs=,
-  =cooking=, ...); every update keeps them.  The note columns are
-  =vidiot-gt-subscriptions-user-column-names= (default: one, =notes=),
-  separate from those of lists.
-- =last= and =latest= are the date (local) and title of the newest
-  upload, read from the channel's public feed, which costs no quota.
-  =videos= and =subscribers= are YouTube's counts; =description= is
-  the first line of the channel's description.  The rows are sorted
-  by channel name.
+- Use =keyword= to sort your channels into topics (=emacs=,
+  =cooking=, ...), and =notes= for anything else.  Updates keep both.
+- =last= and =latest= are the date and title of the channel's newest
+  upload; =videos= and =subscribers= are YouTube's counts.  The rows
+  are sorted by channel name.
+- /Getting your subscriptions/.  YouTube does not let vidiot-gt read
+  your subscriptions with an API key: it needs your Google sign-in.
+  So another package, one that can read them from your browser, has to
+  provide them (see /For package authors/ below).  Until one does,
+  =C-u= on the table says there is no reader.
+- /Updating/.  =C-c C-c= on the line refreshes the channels already in
+  the table: their counts and latest uploads.  With =C-u=, it first
+  reads your subscriptions again: new channels are added, and a
+  channel you no longer subscribe to stays, marked with =⚠=, so you do
+  not lose its keyword and notes; delete its row when you are done
+  with it.  Updates run in the background, as for lists.
+- /Cost/.  The first update looks each channel up once, one request
+  each.  After that an update costs one request per 50 channels; the
+  latest uploads come from the channels' public feeds, which cost
+  nothing.
 - /Choosing the columns/.  Set =vidiot-gt-subscriptions-format= to
   choose which columns you see, and in what order.  For example,
   ="%c %k %n %d %T"= shows only the channel, your keyword and notes,
@@ -556,98 +471,77 @@ each, with its latest upload:
   looks the channels up again, which is slower and uses more of your
   API quota.  After you change the format, the next update rearranges
   the table; your keywords and notes stay.
-- /Reading the subscriptions/.  The YouTube API cannot list your
-  subscriptions without signing in, so vidiot-gt does not read them
-  itself: =vidiot-gt-subscriptions-reader= is a function, set by
-  another package, that does (from your browser, for example).  It is
-  called with one argument, a function to call with the channels: a
-  list of plists with =:title=, =:handle= (=@name=), =:url= (full, or
-  relative to the site such as =/@name=), =:subscribers= and
-  =:description=.
-- /Updating/.  =C-c C-c= or =M-x vidiot-gt-update-at-point= on the
-  line refreshes the channels already in the table.  With =C-u= it
-  first reads the subscriptions: new channels are added, and a channel
-  you no longer subscribe to is kept, marked with =⚠=, so its keyword
-  and notes are not lost; delete its row when you are done with it.
-  A channel's ID is looked up once (one request each, kept in
-  =channel-id=); after that an update costs one request per 50
-  channels.  It runs in the background like a list, and writes
-  =:scraped= when it is done.  =M-x vidiot-gt-update-all= leaves
-  subscriptions tables alone.
+- The note columns are =vidiot-gt-subscriptions-user-column-names=
+  (one, =notes=, by default), separate from those of your lists.
 
-* Table Format
+/For package authors/.  =vidiot-gt-subscriptions-reader= is the
+function that reads the subscriptions.  It is called with one
+argument, a function to call with the channels: a list of plists with
+=:title=, =:handle= (=@name=), =:url= (full, or relative to the site,
+such as =/@name=), =:subscribers= and =:description=.
 
-Every table starts with a header row naming its columns, and a
-separator:
+* How tables look
 
-#+begin_src org
-| #   | status | date       | notes | type   | duration | published  | video        | title          |
-|-----+--------+------------+-------+--------+----------+------------+--------------+----------------|
-| 214 | w      | 2026-11-29 | fun   | stream |  1:11:36 | 2026-11-28 | [[...][jCf]] | Yay Emacs 65   |
-#+end_src
+** The columns
 
-| Column     | Description                                        | Example                   |
-|------------+----------------------------------------------------+---------------------------|
-| =#=        | Playlist position (0 = the oldest video)           | =0=, =1=, =19999=         |
-| =status=   | Yours: what you did with the video (see /Status/)  | =w=, =p=                  |
-| =date=, =notes= | Yours, named by =vidiot-gt-user-column-names= | =2026-11-29=, =fun=       |
-| =type=     | =video= or =stream= (a live stream, live or upcoming) | =stream=                  |
-| =duration= | Video length                                       | =7:13=, =1:23:45=         |
-| =published= | Date the video was published, where you are       | =2024-01-15=              |
-| =video=    | Org link to the video, its ID as the label         | =[[https://...][abc123]]= |
-| =title=    | Video title                                        | =Video Title Here=        |
+Every table starts with a row of headings and a line under them:
 
-A summary starts with =source= (the list, linked to its row there),
-=keyword= and =status=, instead of =#= and =status=.
+| Column            | What it holds                                         | Example                   |
+|-------------------+-------------------------------------------------------+---------------------------|
+| =#=               | position in the playlist (0 = the oldest video)       | =0=, =1=, =19999=         |
+| =status=          | yours: what you did with the video (see /Status/)     | =w=, =p=                  |
+| =date=, =notes=   | yours, named by =vidiot-gt-user-column-names=         | =2026-11-29=, =fun=       |
+| =type=            | =video= or =stream= (a live stream, live or upcoming) | =stream=                  |
+| =duration=        | length                                                | =7:13=, =1:23:45=         |
+| =published=       | when it was published, as a date where you are        | =2024-01-15=              |
+| =video=           | link to the video, its ID as the label                | =[[https://...][abc123]]= |
+| =title=           | title                                                 | =Video Title Here=        |
 
-** Status
+Shorts count as videos.  The =published= date is your local date: a
+video published at 20:00 UTC shows the next day in Japan.  It agrees
+with =:since=, which counts in local dates too.
 
-The =status= column is yours, to say what you did with each video:
-
-| Code     | Meaning                                     |
-|----------+---------------------------------------------|
-| =w=, =W= | watched                                     |
-| =i=, =I= | ignore: not going to watch it               |
-| =p=, =P= | in progress: started, not finished          |
-| =l=, =L= | later: queued on purpose                    |
-| =d=, =D= | dropped: started, and gave up               |
-| =f=, =F= | favourite                                   |
-
-Other text is kept, with no meaning.  A status keeps its row, as a
-note does, even after the video is no longer fetched; vidiot-gt never
-removes a row for its status (delete rows yourself if you want them
-gone: a refresh does not bring back a deleted video older than the
-last scrape, a =C-u= full scrape does).  A status written in a summary
-goes to the list's row as a note does: when the list's row has no
-status, else the summary row stays, marked.
-
-Tables written before the status column are read as they are and get
-it on their next update.
-
-The =published= date is your local date: a video published at 20:00
-UTC shows the next day in Japan.  It agrees with =:since=, which also
-counts in local dates.  Rows written before this change keep the UTC
-date they were given until they are fetched again (a =C-u= full scrape
-updates them all).
+A summary starts with =source= (the list, linked to its row there)
+and =keyword= instead of =#=.
 
 ** Choosing the columns
 
-The format says which columns a table has, and in what order: one
-code per column.
+Choose which columns a table has, and in what order, with a format:
+one code per column.
 
-| Code | Column     | Code | Column    |
-|------+------------+------+-----------|
-| =%#= | =#= (lists) | =%l= | =duration= |
-| =%S= | =status=    |      |            |
-| =%s= | =source= (summaries) | =%d= | =published= |
-| =%k= | =keyword= (summaries) | =%v= | =video= |
-| =%n= | your columns (=date=, =notes=) | =%T= | =title= |
-| =%t= | =type=     |      |           |
+| Code | Column                         | Code | Column      |
+|------+--------------------------------+------+-------------|
+| =%#= | =#= (lists)                    | =%l= | =duration=  |
+| =%S= | =status=                       | =%d= | =published= |
+| =%s= | =source= (summaries)           | =%v= | =video=     |
+| =%k= | =keyword= (summaries)          | =%T= | =title=     |
+| =%n= | your columns (=date=, =notes=) | =%t= | =type=      |
 
 #+begin_src elisp
 (setq vidiot-gt-list-format "%# %S %n %t %l %d %v %T<40>")             ; Default
 (setq vidiot-gt-summary-format "%s<30> %k %S %n %t %l %d %v %T<40>")  ; Default
 #+end_src
+
+To give one table its own columns, add =:format= to its line:
+
+#+begin_src org
+,#+VIDIOT-GT_LIST: https://www.youtube.com/@CBCNews/videos :format="%T %# %n %d %v"
+#+end_src
+
+- =%n= puts all your columns together.  To place them apart, use
+  =%n1=, =%n2=, ... for the first, second, ... of
+  =vidiot-gt-user-column-names=: ="%# %S %n1 %t %l %d %v %T %n2"= puts
+  the notes last.  Use =%n= or the =%nK= codes, not both, and with
+  =%nK= name each of your columns once.
+- A code a table does not have (=%k= in a list) gives an empty column.
+- You cannot leave out =%v= or your columns (=%n=), nor =%#= in a
+  list: they hold the video, your notes and the order.  You can leave
+  out =%S= while no row has a status; once one has, a format without
+  it is refused, so you do not lose it.
+- Leaving out =%t=, =%l= or =%d= only hides them, but rows kept by an
+  ordinary update lose them until a full update (=C-u=).
+- After you change the format, the next update rearranges the table;
+  your notes stay.
 
 /Widths/.  To keep a long column from stretching the table, give its
 code a width: with =%T<40>= you see titles 40 characters wide (a
@@ -660,83 +554,52 @@ Under the headings you will see a row such as =| | <40> |=: it is how
 org remembers the widths.  Leave it as it is; every update writes it
 again, and it never counts as a video.
 
-A directive's =:format= sets one table's columns:
+** Changing the headings and lines
 
-#+begin_src org
-,#+VIDIOT-GT_LIST: https://www.youtube.com/@CBCNews/videos :format="%T %# %n %d %v"
-#+end_src
+vidiot-gt finds each column by its heading, so you can move columns
+around.  If you change the headings:
 
-=%n= writes all your columns together.  To place them apart, use
-=%n1=, =%n2=, ... for the first, second, ... of
-=vidiot-gt-user-column-names=, for example
-="%# %S %n1 %t %l %d %v %T %n2"= puts the notes last.  A format uses
-=%n= or the =%nK= codes, not both, and with =%nK= every one of your
-columns must appear, once.
-
-A field the table does not have (=%k= in a list) is an empty column.
-A format must keep =%v=, =%n= (unless =vidiot-gt-user-column-names= is nil)
-and, in lists, =%#=; otherwise it is refused, since those hold the
-video, your notes and the order.  It may leave out =%S=, but a table
-where a row has a status is then refused, so no status is lost.  Leaving out =%t=, =%l= or =%d= only
-hides them; rows kept by a refresh lose them until a =C-u= full
-scrape.
-
-Change the format, and the next update reads the table by its
-headings and writes it in the new format, notes included.
-
-** Headings
-
-Columns are found by their name in the header, so their order does
-not matter, and a table without a header (written before headers
-existed) gets one on its next update.  When the headings do not match:
-
-- *A heading vidiot-gt does not know* (you renamed =note= to
-  =watched=): when the table has as many columns as the format, you
-  are asked whether to read it by the format's positions; yes keeps
-  your headings as they are.  You are asked on every update, until the
-  headings match.  When the columns differ from the format, it is an
-  error.
-- *A heading twice* (two =published= columns), or *a needed column
-  missing* (=video=, or =#= in a list): an error.
+- *You rename a heading* (=notes= to =watched=): when the table has as
+  many columns as its format, you are asked whether to read it by the
+  format's order and keep your headings.  You are asked at every
+  update, until the headings match again.  When the number of columns
+  differs, the update stops with an error.
+- *Two columns with the same heading* (two =published=), or *a missing
+  column it needs* (=video=, or =#= in a list): an error.
 - *A row with more cells than headings*: you are asked whether to drop
   the extra cells.
-- *A first line that is not a video and has no separator line under
-  it*: an error, since headings need the separator.
+- *A first line that is not a video, with no line under it*: an error,
+  since headings need the line under them.
 
-Questions come before any work: before fetching, and at the start of
-a background update.  Batch Emacs cannot ask, so there they are
-errors.  A summary that would rewrite such a list to copy a note asks
-too; no means the summary is not rebuilt.  On an error, or a no,
-nothing is written.
+You are asked before anything is fetched.  A summary that would have
+to write into such a list asks too; answering no means it is not
+rebuilt.  After an error, or a no, nothing is written.  In batch
+Emacs, which cannot ask, a question is an error.
 
-Rule lines (=|---=) between rows are kept between the same two rows,
-in either order.  A rule above the first row or below the last one
+Lines (=|---=) you draw between rows stay between the same two rows,
+in either order.  A line above the first row or below the last one
 goes.
-Shorts count as videos.  A row that is not fetched again (an
-annotated row outside the window) keeps an empty type until a
-=C-u= full scrape.
 
-* Subtitle Files
+* Subtitle files
 
-Two commands clean up a WebVTT (=.vtt=) subtitle file such as the
-ones =yt-dlp --write-auto-sub= downloads.  Both act on the region
-when one is active and on the whole buffer otherwise, and both return
-how many things they removed.  Neither needs an API key.
+Two commands clean up a WebVTT (=.vtt=) subtitle file, such as the
+ones =yt-dlp --write-auto-sub= downloads.  Both work on the region
+when one is active, or else on the whole buffer, and say how many
+things they removed.  Neither needs an API key.
 
-- =M-x vidiot-gt-strip-vtt-tags= -- remove the markup tags: the
-  word-timing tags such as =<00:00:03.040>=, which mark when each
-  word is spoken, and the span tags =<c>= / =</c>= around each word.
-  Cue timing lines and caption text are kept.
-- =M-x vidiot-gt-dedup-vtt-lines= -- remove repeated caption lines.
-  YouTube's automatic captions use a rolling two-line window: each
-  line is shown again as the first line of the next cue, and again
-  in a short "hold" cue between the two.  This keeps each line once,
-  at its first cue, and deletes cues left empty, so the result is
-  still WebVTT.  Lines are compared with their tags stripped, so the
-  two commands can run in either order.
+- =M-x vidiot-gt-strip-vtt-tags= removes the markup: the word-timing
+  tags such as =<00:00:03.040>=, which mark when each word is spoken,
+  and the =<c>= / =</c>= around each word.  The cue times and the
+  caption text stay.
+- =M-x vidiot-gt-dedup-vtt-lines= removes repeated caption lines.
+  YouTube's automatic captions roll two lines at a time: each line is
+  shown again as the first line of the next cue, and again in a short
+  cue between the two.  This keeps each line once, at its first cue,
+  and deletes the cues left empty, so the file is still WebVTT.  You
+  can run the two commands in either order.
 
-A caption line that really is said twice in a row is also removed:
-the repeat cannot be told apart from the rolling window.
+A line that really is said twice in a row is removed too: it cannot
+be told apart from the rolling captions.
 
 Running both on an automatic-caption file turns
 
@@ -762,190 +625,190 @@ Good morning. It's
 ah, it's good
 #+end_example
 
-* Configuration
+* Settings
 
-** API Key
+Set these in your init file, or with =M-x customize-group RET
+vidiot-gt RET=.
 
-#+begin_src elisp
-(setq vidiot-gt-api-key "YOUR-API-KEY")
-#+end_src
-
-** Max Results Per Request
-
-#+begin_src elisp
-(setq vidiot-gt-max-results 50)  ; Default: 50
-#+end_src
-
-** Directive Prefix
-
-The line prefix scanned in each buffer.  Change it if
-=#+VIDIOT-GT_LIST:= collides with something else in your setup;
-existing directives in your files must be renamed to match.
-
-#+begin_src elisp
-(setq vidiot-gt-directive "#+VIDIOT-GT_LIST")  ; Default
-#+end_src
-
-** Note Columns
-
-The columns yours to write in, after the first column, by name: their
-number is the length of the list, nil for none.
+*Your note columns*
 
 #+begin_src elisp
 (setq vidiot-gt-user-column-names '("date" "notes"))  ; Default
 #+end_src
 
-A name may not be one of vidiot-gt's own columns (=#=, =source=,
-=keyword=, =type=, =duration=, =published=, =video=, =title=).  It is
-one setting for every table.  When you add a name, each table gets
-the new column, empty, on its next update.  When you rename one,
-tables with the old name ask on every update (see /Headings/) until
-you rename their headings too.  When you remove one,
-a table that still has more note columns is not updated: the update
-stops with an error naming the table, and changes nothing, so no note
-is lost.  Remove the extra columns yourself (=M-x org-table-delete-column=)
-or raise the setting again.  =vidiot-gt-update-all= reports such a
-table and updates the others; a summary is not rebuilt while it, or
-any list it reads, has too many note columns.
+The columns you write in, by name; as many as you name, nil for none.
+They are the same for every list and summary.  A name cannot be one of
+vidiot-gt's own columns (=#=, =source=, =keyword=, =type=,
+=duration=, =published=, =video=, =title=).
 
-** Table Formats
+- Add a name: each table gets the new column, empty, at its next
+  update.
+- Rename one: tables with the old heading ask at every update (see
+  [[*Changing the headings and lines]]) until you rename their headings
+  too.
+- Remove one: a table that still has the extra column is not updated,
+  so none of your notes are lost.  The update stops with an error
+  naming the table; delete the column yourself
+  (=M-x org-table-delete-column=) or add the name back.
+  =vidiot-gt-update-all= reports such a table and updates the others;
+  a summary is not rebuilt while it, or a list it reads, has the extra
+  column.
 
-See /Choosing the columns/ under /Table Format/.
+*Columns of each kind of table*
 
 #+begin_src elisp
 (setq vidiot-gt-list-format "%# %S %n %t %l %d %v %T<40>")             ; Default
 (setq vidiot-gt-summary-format "%s<30> %k %S %n %t %l %d %v %T<40>")  ; Default
-#+end_src
-
-** Summary Directive
-
-#+begin_src elisp
-(setq vidiot-gt-summary-directive "#+VIDIOT-GT_SUMMARY")  ; Default
-#+end_src
-
-** Subscriptions Directive
-
-#+begin_src elisp
-(setq vidiot-gt-subscriptions-directive "#+VIDIOT-GT_SUBSCRIPTIONS")  ; Default
 (setq vidiot-gt-subscriptions-format "%c<40> %k %n %V %D<40> %d %T<40> %u %i")  ; Default
-(setq vidiot-gt-subscriptions-user-column-names '("notes"))  ; Default: your columns
+(setq vidiot-gt-subscriptions-user-column-names '("notes"))  ; Default
 #+end_src
 
-** Background Updates
+See [[*Choosing the columns]] and [[*Subscriptions]].
+
+*Background updates*
 
 #+begin_src elisp
-(setq vidiot-gt-async t)          ; Default: fetch in the background
+(setq vidiot-gt-async t)          ; Default: update in the background
 (setq vidiot-gt-max-parallel 4)   ; Default: lists updated at once
 #+end_src
 
-** Scrape Margin
-
-How far before the last scrape a refresh still looks, in seconds.  A
-larger margin catches videos the API reports late, at the cost of an
-occasional extra page.
+*How far back an ordinary update looks*
 
 #+begin_src elisp
-(setq vidiot-gt-scrape-margin 86400)  ; Default: one day
+(setq vidiot-gt-scrape-margin 86400)  ; Default: one day, in seconds
 #+end_src
 
-** Authinfo Lookup Coordinates
+A larger margin catches videos YouTube reports late, at the cost of an
+occasional extra page.
 
-The machine, and optionally the login, of the authinfo entry that
-holds the API key.  With no login (the default) any entry for the
-machine will do.
+*The API key*
 
 #+begin_src elisp
-(setq vidiot-gt-host-key "youtube.com")  ; Default
+(setq vidiot-gt-api-key nil)             ; Default: read it from authinfo
+(setq vidiot-gt-host-key "youtube.com")  ; Default: authinfo machine
 (setq vidiot-gt-user-name nil)           ; Default: any login
 #+end_src
 
-* Requirements
+*Videos per request*
 
-- Emacs 30.1+
-- Internet connection for API access
-- YouTube Data API v3 key
+#+begin_src elisp
+(setq vidiot-gt-max-results 50)  ; Default: 50
+#+end_src
 
-* API Quota
+How many videos each request asks for.  50 is the most YouTube
+allows; fewer only means more requests.
 
-Every request to the YouTube Data API costs one unit of your daily
-quota, 10,000 units by default.  vidiot-gt makes three kinds:
+*The words that start the lines*
 
-- a /channel lookup/, once per channel URL: the first update finds the
+#+begin_src elisp
+(setq vidiot-gt-directive "#+VIDIOT-GT_LIST")                      ; Default
+(setq vidiot-gt-summary-directive "#+VIDIOT-GT_SUMMARY")           ; Default
+(setq vidiot-gt-subscriptions-directive "#+VIDIOT-GT_SUBSCRIPTIONS")  ; Default
+#+end_src
+
+Change them only if they clash with something else you use; then
+rename the lines in your files to match.
+
+* API quota
+
+Each request to the YouTube API uses one unit of your daily quota,
+10,000 units by default.  vidiot-gt makes three kinds:
+
+- a /channel lookup/, once per channel: the first update finds the
   channel's ID and writes it on the line (=:channel-id=), so later
   updates skip it;
-- a /page/ of up to 50 videos of the playlist;
-- a /details/ request for the durations and types of the new videos
-  on a page (none when a page has nothing new).
+- a /page/ of up to 50 videos;
+- a /details/ request for the lengths and types of the new videos on a
+  page (none when a page has nothing new).
 
 What updates cost, measured (2026-11-29) on three lists: Sacha Chua's
 channel with =:newest=30=, NFL highlights (=:match=Highlights
-:newest=15=, a channel posting more than 50 videos a day) and an
-ordinary playlist of about 120 videos:
+:newest=15=, a channel posting more than 50 videos a day) and a
+playlist of about 120 videos:
 
-| Update of the three lists       | Requests | Lookups | Pages | Details |
-|---------------------------------+----------+---------+-------+---------|
-| First update                    |       16 |       2 |     7 |       7 |
-| Refresh, nothing new            |        6 |       0 |     6 |       0 |
-| =C-u= full scrape               |       14 |       0 |     7 |       7 |
+| Update of the three lists | Requests | Lookups | Pages | Details |
+|---------------------------+----------+---------+-------+---------|
+| First update              |       16 |       2 |     7 |       7 |
+| Ordinary, nothing new     |        6 |       0 |     6 |       0 |
+| Full (=C-u=)              |       14 |       0 |     7 |       7 |
 
-- A refresh costs one page per channel list (two for a channel that
-  posts more than 50 videos a day), plus details only for new videos.
-- An ordinary playlist is not in date order, so every page of it is
-  fetched on every update; only its details are saved.
-- A summary costs nothing: it reads the tables already there.
+- An ordinary update costs one page per channel list (two for a
+  channel that posts more than 50 videos a day), plus details only for
+  new videos.
+- A playlist is fetched whole at every update; only its details are
+  saved.
+- Summaries cost nothing.  Subscriptions cost one request per 50
+  channels, after a first lookup of each.
 
-So normal use is far inside the quota: refreshing 100 channel lists
-costs about 100 to 200 units, 1 to 2% of the day.  What can use a
-real share:
+So normal use is far inside the quota: updating 100 channel lists
+costs about 100 to 200 units, 1 to 2% of the day.  What can use a real
+share:
 
-- *A full scrape of a huge channel without =:newest= or =:since=.*  A
+- *A full fetch of a huge channel without =:newest= or =:since=*: a
   20,000-video channel is about 400 pages and as many details, up to
-  800 units each time.  Always limit such a list, for example
+  800 units each time.  Always limit such a list, for example with
   =:newest=20=.
-- *=C-u= full scrapes of many lists.*  Each costs as much as a first
-  update, so =C-u M-x vidiot-gt-update-all= on a large buffer costs
-  far more than a refresh.
-
-=:newest= combined with a =:match= that few videos satisfy may still
-fetch many pages before finding =N= matches; see /Fetching cost/.
+- *Full updates of many lists*: each costs as much as a first update,
+  so =C-u M-x vidiot-gt-update-all= on a large file costs far more
+  than an ordinary update.
+- *=:newest= with a rare =:match=*: see [[*Large channels]].
 
 * Troubleshooting
 
-** "YouTube API key not set"
+- =YouTube API key not set= :: run =M-x vidiot-gt-check-api-key=: it
+  says what it looked for.  Then add the authinfo line (see
+  [[*3. Give vidiot-gt your API key]]) and run
+  =M-x auth-source-forget-all-cached=, or set =vidiot-gt-api-key=.  If
+  you set =vidiot-gt-user-name=, the authinfo line's login must match
+  it.
+- =YouTube API error: ...= :: the message is YouTube's.  Check that
+  the key is right, that the YouTube Data API v3 is enabled in your
+  Google Cloud project, that you have quota left today, and that the
+  playlist exists and is public.
+- =Channel not found= :: the =@name= in the address does not exist.
+- =Point is neither on a ... directive nor in its table= :: put the
+  cursor on the vidiot-gt line, or in the table right under it.
+- =Table is not immediately preceded by a ... directive= :: there is a
+  blank line, or other text, between the line and the table.  Remove
+  it.
+- =... unrecognized text ...= :: something after the address is not a
+  filter; see [[*When vidiot-gt does not understand the line]].
+- =... is already updating= :: wait for that update, or
+  =M-x vidiot-gt-cancel=.
+- =... the directive changed during the update= :: you edited the
+  line while it updated, so the table was not written.  Update again.
+- =... the table has N note columns ...= :: you removed a name from
+  =vidiot-gt-user-column-names=; see /Remove one/ under [[*Settings]].
+- =... rows have a status, but the table's format has no %S= :: add
+  =%S= to the format, so the statuses are not lost.
+- =No subscription reader= :: see /Getting your subscriptions/ under
+  [[*Subscriptions]].
+- Nothing happens on =C-c C-c= :: add the hook from
+  [[*2. Install the package]], and check the buffer is in org-mode.
 
-Run =M-x vidiot-gt-check-api-key=: it says what it looked for.  Then
-either add the authinfo line (see /Configure API Key/) and run
-=M-x auth-source-forget-all-cached=, or set the key with
-=M-x customize-variable vidiot-gt-api-key=.  If you set
-=vidiot-gt-user-name=, the authinfo line's login must match it.
+* Tables from earlier versions
 
-** "YouTube API error: ..."
+Tables written by earlier versions of vidiot-gt are read as they are,
+and brought up to date at their next update:
 
-Check that:
-
-1. Your API key is valid
-2. YouTube Data API v3 is enabled in your Google Cloud project
-3. You haven't exceeded your API quota
-4. The playlist URL is correct and the playlist is public
-
-** Table not updating
-
-Ensure:
-
-1. You're running the command in an org-mode buffer
-2. The =#+VIDIOT-GT_LIST:= line has a valid playlist URL
-3. Your internet connection is working
+- A table without headings gets them.
+- A table without the =status= column gets it, empty.  A summary
+  without the =keyword= column gets it.  Update such a summary before
+  you remove one name from =vidiot-gt-user-column-names=: with one
+  note column fewer, its old rows have as many cells as new ones, and
+  are read wrong.
+- A row that is not fetched again (one you wrote in, outside the
+  filters) keeps an empty =type= until a full update (=C-u=).
+- =published= dates written before they were local dates stay in UTC
+  until the video is fetched again; a full update (=C-u=) updates them
+  all.
 
 * Info manual
 
-The Info version of this README (=vidiot-gt.info=) and its =dir= entry
-live at the package root, following the multi-file ELPA convention.
-=package.el= adds the package's directory to =Info-directory-list=
-automatically on activation.
-
-For installs that bypass =package.el= (raw =:load-path=, git submodule,
-straight.el without info handling), point Info at the package directory
-once:
+This manual is also an Info manual, =vidiot-gt.info=: =C-h i m
+vidiot-gt=.  Packages installed with =package.el= find it on their
+own.  If you installed vidiot-gt another way (a =:load-path=, a git
+submodule, straight.el), tell Info where it is, once:
 
 #+begin_src emacs-lisp
 (with-eval-after-load 'info
