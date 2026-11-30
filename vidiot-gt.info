@@ -173,8 +173,8 @@ File: vidiot-gt.info,  Node: 2 Install the Package,  Next: 3 Configure API Key, 
 2. Install the Package
 ======================
 
-Place ‘vidiot-gt.el’ in your Emacs load path, then add to your init
-file:
+Place the ‘vidiot-gt*.el’ files in a directory on your Emacs load path,
+then add to your init file:
 
      (require 'vidiot-gt)
 
@@ -1136,38 +1136,38 @@ Node: Features4828
 Node: Installation6707
 Node: 1 Get a YouTube API Key6977
 Node: 2 Install the Package7354
-Node: 3 Configure API Key7640
-Node: Usage9066
-Node: 1 Add Playlist References9441
-Node: 2 Generate/Update Tables18184
-Node: 3 Add Manual Notes21227
-Node: 4 Update Behavior21845
-Node: 5 Summaries25165
-Node: 6 Subscriptions28524
-Node: Table Format31319
-Node: Status33052
-Node: Choosing the columns34419
-Node: Headings36388
-Node: Subtitle Files38025
-Node: Configuration39878
-Node: API Key40236
-Node: Max Results Per Request40391
-Node: Directive Prefix40610
-Node: Note Columns41013
-Node: Table Formats42167
-Node: Summary Directive42514
-Node: Subscriptions Directive42749
-Node: Background Updates43194
-Node: Scrape Margin43505
-Node: Authinfo Lookup Coordinates43888
-Node: Requirements44321
-Node: API Quota44536
-Node: Troubleshooting46769
-Node: ``YouTube API key not set''46993
-Node: ``YouTube API error ...''47488
-Node: Table not updating47889
-Node: Info manual48203
-Node: License48909
+Node: 3 Configure API Key7666
+Node: Usage9092
+Node: 1 Add Playlist References9467
+Node: 2 Generate/Update Tables18210
+Node: 3 Add Manual Notes21253
+Node: 4 Update Behavior21871
+Node: 5 Summaries25191
+Node: 6 Subscriptions28550
+Node: Table Format31345
+Node: Status33078
+Node: Choosing the columns34445
+Node: Headings36414
+Node: Subtitle Files38051
+Node: Configuration39904
+Node: API Key40262
+Node: Max Results Per Request40417
+Node: Directive Prefix40636
+Node: Note Columns41039
+Node: Table Formats42193
+Node: Summary Directive42540
+Node: Subscriptions Directive42775
+Node: Background Updates43220
+Node: Scrape Margin43531
+Node: Authinfo Lookup Coordinates43914
+Node: Requirements44347
+Node: API Quota44562
+Node: Troubleshooting46795
+Node: ``YouTube API key not set''47019
+Node: ``YouTube API error ...''47514
+Node: Table not updating47915
+Node: Info manual48229
+Node: License48935
 
 End Tag Table
 

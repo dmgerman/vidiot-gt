@@ -7,17 +7,23 @@
 
 PACKAGE = vidiot-gt
 
-# One-file package; listed so a future split stays mechanical.
-EL_FILES = vidiot-gt.el
+# In byte-compile order: each file requires only those before it.
+EL_FILES = vidiot-gt-vtt.el vidiot-gt-youtube.el vidiot-gt-util.el \
+           vidiot-gt-list.el vidiot-gt-summary.el vidiot-gt-subscriptions.el \
+           vidiot-gt.el
 
 # No runtime dependencies — vidiot-gt uses only built-in libraries
 # (url, json, iso8601, auth-source, cl-lib).  `package-lint' is the
 # lint tool itself.
 DEPS = package-lint
 
-# Offline suite only.  test/vidiot-gt-live-test.el is deliberately
-# excluded from `test' and reachable through `make test-live'.
-TEST_FILES = test/vidiot-gt-test.el
+# Offline suite only, one file per source file plus the shared helpers.
+# test/vidiot-gt-live-test.el is deliberately excluded from `test' and
+# reachable through `make test-live'.
+TEST_FILES = test/vidiot-gt-test-helpers.el \
+             test/vidiot-gt-vtt-test.el test/vidiot-gt-youtube-test.el \
+             test/vidiot-gt-util-test.el test/vidiot-gt-list-test.el \
+             test/vidiot-gt-summary-test.el test/vidiot-gt-subscriptions-test.el
 
 INFO_SRC = readme.org
 

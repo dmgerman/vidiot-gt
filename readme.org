@@ -83,7 +83,8 @@ while allowing you to update the playlist.
 
 ** 2. Install the Package
 
-Place =vidiot-gt.el= in your Emacs load path, then add to your init file:
+Place the =vidiot-gt*.el= files in a directory on your Emacs load path,
+then add to your init file:
 
 #+begin_src elisp
 (require 'vidiot-gt)

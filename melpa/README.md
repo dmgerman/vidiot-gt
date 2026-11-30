@@ -15,9 +15,11 @@ To submit:
 
 ## Files shipped
 
-The recipe's `:files` list ships exactly three files:
+The recipe's `:files` list ships:
 
-- `vidiot-gt.el` — the package source
+- `vidiot-gt*.el` — the package source: `vidiot-gt.el` (the entry
+  point, with the version and `Package-Requires`) and the files it
+  requires
 - `vidiot-gt.info` — the Info manual (multi-file ELPA convention)
 - `dir` — the Info directory entry for the manual
 
