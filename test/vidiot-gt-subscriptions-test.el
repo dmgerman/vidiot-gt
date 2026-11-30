@@ -377,4 +377,35 @@ updating, and nothing changes."
           (should-not requests)
           (should (equal (buffer-string) vidiot-gt-test--subscriptions-table)))))))
 
+(ert-deftest vidiot-gt-test/subscriptions-text-after-the-link ()
+  "Text after the channel link is the user's: it is read with the row,
+the link still gives the channel, and updates write it back."
+  (let ((failing-feed nil))
+    (vidiot-gt-test--with-subscriptions (vidiot-gt-test--reader-of vidiot-gt-test--channels)
+      (with-temp-buffer
+        (org-mode)
+        (insert "#+VIDIOT-GT_SUBSCRIPTIONS:\n"
+                "| channel | keyword | notes | videos | description | last | latest | subscribers | channel-id |\n"
+                "|-\n"
+                "| [[https://www.youtube.com/@alpha][Alpha Channel]] *liked* | emacs |  |  |  |  |  |  | UCalpha |\n")
+        (goto-char (point-min))
+        (let ((alpha (vidiot-gt-test--subscription "@alpha")))
+          (should (equal (cdr (assoc 'title alpha)) "Alpha Channel"))
+          (should (equal (cdr (assoc 'after alpha)) "*liked*")))
+        (vidiot-gt-update-at-point)
+        (should (string-match-p
+                 "^| \\[\\[https://www.youtube.com/@alpha\\]\\[Alpha Channel\\]\\] \\*liked\\* +| emacs "
+                 (buffer-string)))
+        ;; C-u: the reader gives the channel again; the text stays.
+        (vidiot-gt-update-at-point '(4))
+        (should (equal (cdr (assoc 'after (vidiot-gt-test--subscription "@alpha")))
+                       "*liked*"))
+        ;; A channel marked gone keeps it too, after its mark and link.
+        (let ((vidiot-gt-subscriptions-reader
+               (vidiot-gt-test--reader-of (list (cadr vidiot-gt-test--channels)))))
+          (vidiot-gt-update-at-point '(4)))
+        (should (string-match-p
+                 "^| ⚠ \\[\\[https://www.youtube.com/@alpha\\]\\[Alpha Channel\\]\\] \\*liked\\* +|"
+                 (buffer-string)))))))
+
 ;;; vidiot-gt-subscriptions-test.el ends here

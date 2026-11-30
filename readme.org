@@ -440,7 +440,9 @@ each, with each one's latest upload:
 #+end_src
 
 - Use =keyword= to sort your channels into topics (=emacs=,
-  =cooking=, ...), and =notes= for anything else.  Updates keep both.
+  =cooking=, ...), and =notes= for anything else.  You can also write
+  after a channel's name, outside its link (=[[...][Alpha]] *liked*=).
+  Updates keep all of it.
 - =last= and =latest= are the date and title of the channel's newest
   upload; =videos= and =subscribers= are YouTube's counts.  The rows
   are sorted by channel name.

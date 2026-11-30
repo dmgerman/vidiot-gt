@@ -143,13 +143,17 @@ Characters that would break the cell are replaced."
   "Return the subscription row whose (HEADING . CELL) are PAIRS."
   (let* ((get (lambda (name) (or (cdr (assoc name pairs)) "")))
          (channel (funcall get "channel"))
+         ;; The mark of a channel no longer subscribed, the link, and
+         ;; the user's text after it.
          (link (and (string-match (concat "\\`\\(" (regexp-quote vidiot-gt--warning-mark)
-                                          " \\)?\\[\\[\\([^]]+\\)\\]\\[\\([^]]*\\)\\]\\]\\'")
+                                          " \\)?\\[\\[\\([^]]+\\)\\]\\[\\([^]]*\\)\\]\\]"
+                                          "\\(.*\\)\\'")
                                   channel)
                     (list (match-string 1 channel) (match-string 2 channel)
-                          (match-string 3 channel))))
+                          (match-string 3 channel) (string-trim (match-string 4 channel)))))
          (url (nth 1 link)))
     `((title . ,(if link (nth 2 link) channel))
+      (after . ,(or (nth 3 link) ""))
       (url . ,url)
       (handle . ,(vidiot-gt--extract-channel-handle url))
       (gone . ,(and (car link) t))
@@ -202,7 +206,9 @@ not know is refused with a `user-error'."
          ('channel
           (list (concat (if (cdr (assoc 'gone row)) (concat vidiot-gt--warning-mark " ") "")
                         (format "[[%s][%s]]" (funcall get 'url)
-                                (replace-regexp-in-string "[][|]" " " (funcall get 'title))))))
+                                (replace-regexp-in-string "[][|]" " " (funcall get 'title)))
+                        (if (string-empty-p (funcall get 'after)) ""
+                          (concat " " (funcall get 'after))))))
          ('notes (mapcar note (number-sequence 1 (length (vidiot-gt--subscription-user-columns)))))
          (`(note . ,k) (list (funcall note k)))
          ('latest (list (vidiot-gt--one-line (funcall get 'latest))))
@@ -258,7 +264,7 @@ no longer among CHANNELS is marked `gone', not deleted."
                             (url . ,(vidiot-gt--channel-url (plist-get c :url)))
                             (handle . ,(plist-get c :handle))
                             (gone . nil)
-                            (keyword . "")
+                            (keyword . "") (after . "")
                             (notes . nil)
                             (last . "") (latest . "") (videos . "")
                             (subscribers . ,(string-trim
@@ -413,7 +419,8 @@ are kept: they are read from the table now."
                              (if now
                                  (vidiot-gt--row-set
                                   row 'keyword (cdr (assoc 'keyword now))
-                                  'notes (cdr (assoc 'notes now)))
+                                  'notes (cdr (assoc 'notes now))
+                                  'after (cdr (assoc 'after now)))
                                row)))
                          rows)))
       (with-undo-amalgamate

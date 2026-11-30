@@ -607,7 +607,9 @@ with each one's latest upload:
      | [[https://www.youtube.com/@alpha][Alpha Channel]]    | emacs   |       |     42 | About alpha. | 2026-11-29 | Latest video |        1500 | UCalpha    |
 
    • Use ‘keyword’ to sort your channels into topics (‘emacs’,
-     ‘cooking’, ...), and ‘notes’ for anything else.  Updates keep both.
+     ‘cooking’, ...), and ‘notes’ for anything else.  You can also write
+     after a channel's name, outside its link (‘[[...][Alpha]]
+     *liked*’).  Updates keep all of it.
    • ‘last’ and ‘latest’ are the date and title of the channel's newest
      upload; ‘videos’ and ‘subscribers’ are YouTube's counts.  The rows
      are sorted by channel name.
@@ -1105,18 +1107,18 @@ Node: Ordinary and full updates19024
 Node: While it runs20507
 Node: Summaries21612
 Node: Subscriptions24203
-Node: Reading your subscriptions from your browser27666
-Node: How tables look29632
-Node: The columns29855
-Node: Choosing the columns31361
-Node: Changing the headings and lines33954
-Node: Subtitle files35356
-Node: Settings37103
-Node: API quota39990
-Node: Troubleshooting42119
-Node: Tables from earlier versions44711
-Node: Info manual45673
-Node: License46246
+Node: Reading your subscriptions from your browser27774
+Node: How tables look29740
+Node: The columns29963
+Node: Choosing the columns31469
+Node: Changing the headings and lines34062
+Node: Subtitle files35464
+Node: Settings37211
+Node: API quota40098
+Node: Troubleshooting42227
+Node: Tables from earlier versions44819
+Node: Info manual45781
+Node: License46354
 
 End Tag Table
 

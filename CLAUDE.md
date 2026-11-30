@@ -328,6 +328,9 @@ dispatched by `vidiot-gt--update-directive` to
 `vidiot-gt--update-subscriptions`.  `vidiot-gt-update-all` does not
 touch it.
 
+- The channel cell is `[warning mark] [[url][title]] AFTER`: AFTER, the
+  user's text after the link, is the row's `after`, re-read at write
+  time like keyword and notes, and written back after the link.
 - Columns (`vidiot-gt--subscription-columns`): set by
   `vidiot-gt-subscriptions-format` (default `"%c<40> %k %n %V %D<40> %d %T<40> %u %i"`:
   channel, keyword, the note columns, videos, description, last,
