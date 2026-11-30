@@ -166,7 +166,9 @@ says which uploads you get:
 | =/shorts=          | shorts                                  |
 | no tab, or another | every upload (videos, streams, shorts)  |
 
-Choosing a tab costs nothing extra.
+Choosing a tab costs nothing extra.  A channel with nothing in a tab
+(no live streams, say) gives an empty list; a playlist address that
+does not exist is an error.
 
 ** Filters
 
@@ -814,6 +816,21 @@ share:
   [[*Subscriptions]].
 - Nothing happens on =C-c C-c= :: add the hook from
   [[*2. Install the package]], and check the buffer is in org-mode.
+- Emacs freezes for minutes in a file with many lists :: if you use
+  flycheck, its =org-lint= check is slow on files with hundreds of
+  =#+= lines and tables, and it runs whenever Emacs is idle.  Turn it
+  off for that file by ending the file with:
+
+  #+begin_example
+  # Local Variables:
+  # flycheck-disabled-checkers: (org-lint)
+  # End:
+  #+end_example
+
+  Emacs applies it when it opens the file, without asking; other files
+  are checked as before.  If Emacs is frozen already, =pkill -USR2
+  Emacs= from a terminal interrupts it (it opens the debugger; press
+  =q=).
 
 * Tables from earlier versions
 

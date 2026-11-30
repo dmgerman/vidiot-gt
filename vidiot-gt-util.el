@@ -1108,23 +1108,27 @@ A waiting job is a summary to rebuild once its batch's lists are done."
   "Return non-nil when job OV has not been cancelled or lost its buffer."
   (and (overlay-buffer ov) (vidiot-gt--job-active-p ov)))
 
-(defun vidiot-gt--job-request (ov url callback)
+(defun vidiot-gt--job-request (ov url callback &optional recover)
   "Request URL for job OV, and call CALLBACK with the response.
 Nothing happens once OV is cancelled.  A failed request, or an error
-in CALLBACK, ends the job as failed."
+in CALLBACK, ends the job as failed, unless RECOVER, given the
+failure's message, returns a response to use instead."
   (when (vidiot-gt--job-live-p ov)
-    (overlay-put
-     ov 'vidiot-gt-request
-     (vidiot-gt--fetch-json-async
-      url
-      (lambda (response)
-        (when (vidiot-gt--job-live-p ov)
-          (condition-case err
-              (funcall callback response)
-            (error (vidiot-gt--job-finish ov (error-message-string err))))))
-      (lambda (message)
-        (when (vidiot-gt--job-live-p ov)
-          (vidiot-gt--job-finish ov message)))))))
+    (let ((ok (lambda (response)
+                (when (vidiot-gt--job-live-p ov)
+                  (condition-case err
+                      (funcall callback response)
+                    (error (vidiot-gt--job-finish ov (error-message-string err))))))))
+      (overlay-put
+       ov 'vidiot-gt-request
+       (vidiot-gt--fetch-json-async
+        url ok
+        (lambda (message)
+          (when (vidiot-gt--job-live-p ov)
+            (let ((response (and recover (funcall recover message))))
+              (if response
+                  (funcall ok response)
+                (vidiot-gt--job-finish ov message))))))))))
 
 (defun vidiot-gt--job-finish (ov error &optional detail)
   "End job OV, a success when ERROR is nil and otherwise failed with ERROR.

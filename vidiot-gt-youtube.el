@@ -297,10 +297,26 @@ ISO8601-DATE is nil or invalid."
                        "&")))
     (concat base-url "?" param-string)))
 
+(defconst vidiot-gt--not-found-message "YouTube API error: the playlist does not exist"
+  "The message of the error for a playlist YouTube does not have.")
+
+(defconst vidiot-gt--empty-page '((pageInfo (totalResults . 0)) (items))
+  "A page of a playlist with no videos, the last.")
+
+(defun vidiot-gt--empty-if-missing (playlist-id message)
+  "Return an empty page when PLAYLIST-ID is missing, by the error MESSAGE.
+Only for a channel's own playlists (its uploads, or a tab of them): a
+channel without, say, any live streams has no playlist of them, which
+means no videos, not a mistake.  Return nil otherwise."
+  (and (vidiot-gt--uploads-playlist-p playlist-id)
+       (equal message vidiot-gt--not-found-message)
+       vidiot-gt--empty-page))
+
 (defun vidiot-gt--read-json-response ()
   "Parse the JSON body of the HTTP response in the current buffer.
-Signal an error carrying the API's message when the body is an API
-error."
+Signal an error carrying the API's message, without its HTML tags, when
+the body is an API error; for a playlist the API does not have, the
+message is `vidiot-gt--not-found-message'."
   ;; Set buffer encoding to UTF-8 to handle international characters correctly
   (set-buffer-multibyte t)
   (goto-char (point-min))
@@ -313,8 +329,13 @@ error."
     ;; Check for API errors
     (when (assoc 'error response)
       (let* ((error-info (cdr (assoc 'error response)))
-             (message (cdr (assoc 'message error-info))))
-        (error "YouTube API error: %s" message)))
+             (reasons (mapcar (lambda (e) (cdr (assoc 'reason e)))
+                              (cdr (assoc 'errors error-info))))
+             (message (replace-regexp-in-string
+                       "<[^>]*>" "" (or (cdr (assoc 'message error-info)) ""))))
+        (if (member "playlistNotFound" reasons)
+            (error "%s" vidiot-gt--not-found-message)
+          (error "YouTube API error: %s" message))))
     response))
 
 (defun vidiot-gt--fetch (url reader)
@@ -577,8 +598,13 @@ SKIP-P is a predicate on a video: no duration is fetched for the
 videos it accepts (see `vidiot-gt--videos-from-items')."
   (let ((state nil))
     (while (not (plist-get state :done))
-      (let* ((response (vidiot-gt--fetch-playlist-items
-                        playlist-id (plist-get state :token)))
+      (let* ((response (condition-case err
+                           (vidiot-gt--fetch-playlist-items playlist-id (plist-get state :token))
+                         (error
+                          (or (and (null (plist-get state :token))
+                                   (vidiot-gt--empty-if-missing playlist-id
+                                                                (error-message-string err)))
+                              (signal (car err) (cdr err))))))
              (unique (vidiot-gt--unique-items (cdr (assoc 'items response))
                                               (plist-get state :seen)))
              (videos (vidiot-gt--videos-from-items (car unique) skip-p)))
@@ -607,9 +633,12 @@ response.  FOUND holds the durations of earlier batches."
 Call CALLBACK with the (TOTAL . VIDEOS) that
 `vidiot-gt--fetch-all-videos' would return for KEEP-P, LIMIT,
 STOP-PAGE-P and SKIP-P.  REQUEST is a function of a URL and a function
-to call with the response; failures are its business.  STATE is the
-pagination state so far, nil for the first page."
-  (funcall
+to call with the response; failures are its business.  For the first
+page it also gets a third argument, a function that turns a failure's
+message into a response, or nil when it cannot: a channel's own
+playlist that is missing is an empty one.  STATE is the pagination
+state so far, nil for the first page."
+  (apply
    request
    (vidiot-gt--playlist-items-url playlist-id (plist-get state :token))
    (lambda (response)
@@ -627,7 +656,9 @@ pagination state so far, nil for the first page."
             (if (plist-get next :done)
                 (funcall callback (vidiot-gt--page-state-result next))
               (vidiot-gt--fetch-all-videos-async
-               playlist-id request callback keep-p limit stop-page-p skip-p next)))))))))
+               playlist-id request callback keep-p limit stop-page-p skip-p next)))))))
+   (unless state
+     (list (lambda (message) (vidiot-gt--empty-if-missing playlist-id message))))))
 
 (defun vidiot-gt--channels-url (ids)
   "Return the request URL for the details of the channels IDS."

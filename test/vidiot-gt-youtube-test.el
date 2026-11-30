@@ -215,11 +215,34 @@ A 2019 video added to the playlist today must not survive
             ((symbol-function 'url-retrieve-synchronously)
              (lambda (&rest _)
                (with-current-buffer (generate-new-buffer " *fake-http*")
-                 (insert "HTTP/1.1 400 Bad Request\r\n\r\n"
+                 (insert "HTTP/1.1 400 Bad Request\n\n"
                          "{\"error\": {\"message\": \"quota exceeded\"}}")
                  (current-buffer)))))
-    (should-error (vidiot-gt--fetch-json "https://example/videos")
-                  :type 'error)))
+    (should (equal (cadr (should-error (vidiot-gt--fetch-json "https://example/videos")
+                                       :type 'error))
+                   "YouTube API error: quota exceeded"))))
+
+(defun vidiot-gt-test--api-error (body)
+  "Return the message of the error reading the HTTP response BODY signals."
+  (with-temp-buffer
+    (insert "HTTP/1.1 404 Not Found\n\n" body)
+    (condition-case err
+        (progn (vidiot-gt--read-json-response) nil)
+      (error (error-message-string err)))))
+
+(ert-deftest vidiot-gt-test/api-error-playlist-not-found ()
+  "A playlist YouTube does not have gives one known message, without HTML."
+  (should (equal (vidiot-gt-test--api-error
+                  (concat "{\"error\": {\"code\": 404, \"message\": \"The playlist identified with "
+                          "the request's <code>playlistId</code> parameter cannot be found.\", "
+                          "\"errors\": [{\"reason\": \"playlistNotFound\"}]}}"))
+                 vidiot-gt--not-found-message)))
+
+(ert-deftest vidiot-gt-test/api-error-without-html ()
+  "An API error's message is plain text: its HTML tags are dropped."
+  (should (equal (vidiot-gt-test--api-error
+                  "{\"error\": {\"message\": \"Bad <code>key</code> given.\"}}")
+                 "YouTube API error: Bad key given.")))
 
 ;;; ISO 8601 → seconds
 

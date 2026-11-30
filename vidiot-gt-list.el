@@ -548,8 +548,8 @@ Signal `user-error' when the directive is malformed or already updating."
   (when (eq (overlay-get ov 'vidiot-gt-state) 'queued)
     (overlay-put ov 'vidiot-gt-state 'running)
     (let* ((plan (overlay-get ov 'vidiot-gt-plan))
-           (request (lambda (url callback)
-                      (vidiot-gt--job-request ov url callback)))
+           (request (lambda (url callback &optional recover)
+                      (vidiot-gt--job-request ov url callback recover)))
            (fetch
             (lambda (playlist-id &optional learned)
               (vidiot-gt--announce-fetch plan playlist-id)

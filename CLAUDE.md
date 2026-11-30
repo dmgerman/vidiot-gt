@@ -418,6 +418,19 @@ ID (`vidiot-gt--channel-of-uploads`) is carried as
 `vidiot-gt--write-update`, which writes it before `:scraped`.  Refused
 on playlist URLs.
 
+### Missing playlists
+
+`vidiot-gt--read-json-response` drops HTML tags from API messages, and
+turns the API's `playlistNotFound` into `vidiot-gt--not-found-message`.
+`vidiot-gt--empty-if-missing` makes that an empty page
+(`vidiot-gt--empty-page`) for a channel's own playlists (`UU...`,
+`UULF`, `UULV`, `UUSH`): a channel with no live streams has no `UULV`
+playlist.  An ordinary `PL...` playlist that is missing stays an
+error.  Sync: `vidiot-gt--fetch-all-videos` catches it on the first
+page.  Async: the first page's request gets a third argument, a
+RECOVER function, which `vidiot-gt--job-request` asks for a response
+before ending the job as failed.
+
 ### Times
 
 Published dates are local dates too: `vidiot-gt--format-date` turns

@@ -1660,4 +1660,55 @@ of the videos list; the rest are older streams and two shorts."
         (should (re-search-forward
                  "^#\\+VIDIOT-GT_SUMMARY: :since=-7d :last-updated=[-0-9T:+Z]+$" nil t))))))
 
+(defun vidiot-gt-test--missing-playlist-responder ()
+  "Return a responder whose playlist pages are not found."
+  (lambda (url)
+    (if (string-match-p "/playlistItems" url)
+        (error "%s" vidiot-gt--not-found-message)
+      (error "Unexpected request %s" url))))
+
+(ert-deftest vidiot-gt-test/empty-channel-tab-is-an-empty-list ()
+  "A channel with nothing in a tab has no playlist for it: the list is
+empty, and the update succeeds."
+  (let ((responder (vidiot-gt-test--missing-playlist-responder)))
+    (cl-letf (((symbol-function 'vidiot-gt--get-api-key) (lambda () "FAKE"))
+              ((symbol-function 'vidiot-gt--now) (lambda () "2026-11-28T02:00:00Z"))
+              ((symbol-function 'vidiot-gt--fetch-json) (lambda (url) (funcall responder url))))
+      (with-temp-buffer
+        (org-mode)
+        (insert "#+VIDIOT-GT_LIST: https://www.youtube.com/@x/videos :channel-id=UCx\n")
+        (goto-char (point-min))
+        (vidiot-gt-update-at-point)
+        (should (string-match-p ":scraped=" (vidiot-gt-test--first-line)))
+        (should (equal (vidiot-gt-test--header-cells)
+                       (vidiot-gt--columns nil)))
+        (should (null (vidiot-gt-test--parsed-rows)))))))
+
+(ert-deftest vidiot-gt-test/missing-playlist-is-an-error ()
+  "A missing ordinary playlist is a mistake in the address: an error,
+and nothing is written."
+  (let ((responder (vidiot-gt-test--missing-playlist-responder)))
+    (cl-letf (((symbol-function 'vidiot-gt--get-api-key) (lambda () "FAKE"))
+              ((symbol-function 'vidiot-gt--fetch-json) (lambda (url) (funcall responder url))))
+      (with-temp-buffer
+        (org-mode)
+        (insert "#+VIDIOT-GT_LIST: https://www.youtube.com/playlist?list=PLgone\n")
+        (goto-char (point-min))
+        (should-error (vidiot-gt-update-at-point))
+        (should (equal (buffer-string)
+                       "#+VIDIOT-GT_LIST: https://www.youtube.com/playlist?list=PLgone\n"))))))
+
+(ert-deftest vidiot-gt-test/empty-channel-tab-in-the-background ()
+  "In the background too, an empty channel tab is an empty list."
+  (vidiot-gt-test--with-async (vidiot-gt-test--missing-playlist-responder)
+    (with-temp-buffer
+      (org-mode)
+      (insert "#+VIDIOT-GT_LIST: https://www.youtube.com/@x/videos :channel-id=UCx\n")
+      (goto-char (point-min))
+      (vidiot-gt-update-at-point)
+      (vidiot-gt-test--drain)
+      (should (string-match-p ":scraped=" (vidiot-gt-test--first-line)))
+      (should (null (vidiot-gt-test--parsed-rows)))
+      (should-not (vidiot-gt--jobs)))))
+
 ;;; vidiot-gt-list-test.el ends here

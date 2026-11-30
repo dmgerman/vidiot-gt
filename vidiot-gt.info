@@ -263,7 +263,9 @@ Address ends in      You get
 ‘/shorts’            shorts
 no tab, or another   every upload (videos, streams, shorts)
 
-   Choosing a tab costs nothing extra.
+   Choosing a tab costs nothing extra.  A channel with nothing in a tab
+(no live streams, say) gives an empty list; a playlist address that does
+not exist is an error.
 
 
 File: vidiot-gt.info,  Node: Filters,  Next: Large channels,  Prev: Playlists and channels,  Up: Choosing the videos
@@ -1012,6 +1014,19 @@ Troubleshooting
 Nothing happens on ‘C-c C-c’
      add the hook from *note 2 Install the package::, and check the
      buffer is in org-mode.
+Emacs freezes for minutes in a file with many lists
+     if you use flycheck, its ‘org-lint’ check is slow on files with
+     hundreds of ‘#+’ lines and tables, and it runs whenever Emacs is
+     idle.  Turn it off for that file by ending the file with:
+
+          # Local Variables:
+          # flycheck-disabled-checkers: (org-lint)
+          # End:
+
+     Emacs applies it when it opens the file, without asking; other
+     files are checked as before.  If Emacs is frozen already, ‘pkill
+     -USR2 Emacs’ from a terminal interrupts it (it opens the debugger;
+     press ‘q’).
 
 
 File: vidiot-gt.info,  Node: Tables from earlier versions,  Next: Info manual,  Prev: Troubleshooting,  Up: Top
@@ -1074,32 +1089,32 @@ Node: 3 Give vidiot-gt your API key6759
 Node: Your first list7990
 Node: Choosing the videos8948
 Node: Playlists and channels9269
-Node: Filters9914
-Node: Large channels12403
-Node: When vidiot-gt does not understand the line13853
-Node: What vidiot-gt writes on the line15012
-Node: Keeping track of what you watch15813
-Node: Status16050
-Node: Notes16732
-Node: What updates keep17078
-Node: Updating17969
-Node: The commands18172
-Node: Ordinary and full updates18895
-Node: While it runs20378
-Node: Summaries21483
-Node: Subscriptions24074
-Node: Reading your subscriptions from your browser27537
-Node: How tables look29343
-Node: The columns29566
-Node: Choosing the columns31072
-Node: Changing the headings and lines33665
-Node: Subtitle files35067
-Node: Settings36814
-Node: API quota39701
-Node: Troubleshooting41830
-Node: Tables from earlier versions43826
-Node: Info manual44788
-Node: License45361
+Node: Filters10043
+Node: Large channels12532
+Node: When vidiot-gt does not understand the line13982
+Node: What vidiot-gt writes on the line15141
+Node: Keeping track of what you watch15942
+Node: Status16179
+Node: Notes16861
+Node: What updates keep17207
+Node: Updating18098
+Node: The commands18301
+Node: Ordinary and full updates19024
+Node: While it runs20507
+Node: Summaries21612
+Node: Subscriptions24203
+Node: Reading your subscriptions from your browser27666
+Node: How tables look29472
+Node: The columns29695
+Node: Choosing the columns31201
+Node: Changing the headings and lines33794
+Node: Subtitle files35196
+Node: Settings36943
+Node: API quota39830
+Node: Troubleshooting41959
+Node: Tables from earlier versions44551
+Node: Info manual45513
+Node: License46086
 
 End Tag Table
 
