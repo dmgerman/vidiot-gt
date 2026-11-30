@@ -147,8 +147,8 @@ or =M-x customize-variable RET vidiot-gt-api-key RET=.
    Mark the videos and write your notes in it (see
    [[*Keeping track of what you watch]]).
 
-vidiot-gt adds a few things to your line, such as =:scraped=TIME= and
-=:channel-id=UC...=: it uses them to make the next update cheaper.
+vidiot-gt adds a few things to your line, such as ~:scraped=TIME~ and
+~:channel-id=UC...~: it uses them to make the next update cheaper.
 Leave them there.
 
 * Choosing the videos
@@ -170,37 +170,37 @@ Choosing a tab costs nothing extra.
 
 ** Filters
 
-Add filters after the address, each as =:name=value=:
+Add filters after the address, each as ~:name=value~:
 
-- =:newest=N= :: only the =N= newest videos.
-- =:since=DATE= :: only videos published on =DATE= or later.  Write
+- ~:newest=N~ :: only the =N= newest videos.
+- ~:since=DATE~ :: only videos published on =DATE= or later.  Write
   the date =YYYYMMDD= or =YYYY-MM-DD=, or =-7d= for "the last 7 days"
   (counted in your local dates).  Videos whose date is unknown are
   left out.
-- =:min-length=N= :: only videos at least =N= minutes long.  Videos
+- ~:min-length=N~ :: only videos at least =N= minutes long.  Videos
   whose length is unknown are left out.
-- =:match=REGEXP= :: only videos whose title matches =REGEXP=, an
+- ~:match=REGEXP~ :: only videos whose title matches =REGEXP=, an
   Emacs regular expression; case does not matter.  Quote it when it
-  has spaces: =:match="About That"=.  Without spaces you may leave out
-  the quotes: =:match=National=.
-- =:type=video= or =:type=stream= :: only videos, or only live
+  has spaces: ~:match="About That"~.  Without spaces you may leave out
+  the quotes: ~:match=National~.
+- ~:type=video~ or ~:type=stream~ :: only videos, or only live
   streams.  A channel address without a tab gets both, so one list can
   be split this way.
-- =:offset=N= :: skip the =N= oldest videos.  Not together with
+- ~:offset=N~ :: skip the =N= oldest videos.  Not together with
   =:newest=, which counts from the other end.
 
 Other things you can add to the line:
 
-- =:reverse=t= :: show the oldest video first (by default the newest
+- ~:reverse=t~ :: show the oldest video first (by default the newest
   is first).  Only the order changes, not which videos you get.
-- =:name=TEXT= :: the list's name in summaries (quote it if it has
+- ~:name=TEXT~ :: the list's name in summaries (quote it if it has
   spaces); see [[*Summaries]].
-- =:keyword=WORD= :: a one-word topic for the list, shown in
+- ~:keyword=WORD~ :: a one-word topic for the list, shown in
   summaries.
-- =:format="..."= :: this table's columns; see [[*Choosing the columns]].
+- ~:format="..."~ :: this table's columns; see [[*Choosing the columns]].
 
 Filters combine, in any order, and =:newest= comes last:
-=:newest=10 :match="About That"= gives the 10 newest videos whose
+~:newest=10 :match="About That"~ gives the 10 newest videos whose
 title matches, not those of the 10 newest that match.
 
 #+begin_src org
@@ -225,9 +225,9 @@ segment makes a big difference:
 
 | Line                         | API requests | Why                                         |
 |------------------------------+--------------+---------------------------------------------|
-| =:match="About That"=        | about 800    | fetches all 20,000 videos, then filters     |
-| =:since=20260101 :match=...= | a few        | stops at the first page older than the date |
-| =:newest=20 :match=...=      | a few        | stops once it has found 20                  |
+| ~:match="About That"~        | about 800    | fetches all 20,000 videos, then filters     |
+| ~:since=20260101 :match=...~ | a few        | stops at the first page older than the date |
+| ~:newest=20 :match=...~      | a few        | stops once it has found 20                  |
 
 Videos arrive newest first, 50 at a time, so =:newest= and =:since=
 let vidiot-gt stop early.  With both, it stops at whichever comes
@@ -249,28 +249,28 @@ it contains deleted or private videos.  A full fetch counts exactly.
 Anything after the address that is not a filter stops the update
 with a message naming the text, before anything is fetched: a filter
 vidiot-gt skipped would quietly give you the whole channel.  Write
-each filter exactly =:name=value=, with no space after the name; case
+each filter exactly ~:name=value~, with no space after the name; case
 matters.  For example, all of these are refused:
 
 | Line contains          | Why                                  |
 |------------------------+--------------------------------------|
 | =:offset 0=            | a space instead of ~=~               |
-| =:min-length=abc=      | not a number                         |
-| =:since=20261301=      | there is no month 13                 |
-| =:match="About=        | the quote is not closed              |
-| =:match="[unclosed"=   | not a valid regular expression       |
-| =:offst=5=, =:foo=1=   | no such filter                       |
-| =:Offset=5=            | wrong case                           |
-| =:newest=              | no value                             |
+| ~:min-length=abc~      | not a number                         |
+| ~:since=20261301~      | there is no month 13                 |
+| ~:match="About~        | the quote is not closed              |
+| ~:match="[unclosed"~   | not a valid regular expression       |
+| ~:offst=5~, ~:foo=1~   | no such filter                       |
+| ~:Offset=5~            | wrong case                           |
+| ~:newest=~             | no value                             |
 | =URL junk=             | text that is not a filter            |
-| =:offset=1 :newest=5=  | they count from opposite ends        |
+| ~:offset=1 :newest=5~  | they count from opposite ends        |
 
 ** What vidiot-gt writes on the line
 
-- =:scraped=TIME= :: when the list was last updated, in your local
+- ~:scraped=TIME~ :: when the list was last updated, in your local
   time with its offset from UTC.  The next update fetches only what is
   newer (see [[*Updating]]).
-- =:channel-id=UC...= :: the channel's ID.  The first update of a
+- ~:channel-id=UC...~ :: the channel's ID.  The first update of a
   channel looks the =@name= up, once; after that each update is half
   as expensive.  vidiot-gt uses the ID, not the =@name=, so if you
   change the address to another channel, delete =:channel-id= too, or
@@ -392,17 +392,17 @@ week that you have not watched or set aside:
   first cell names the list; follow it (=C-c C-o=, or
   =M-x vidiot-gt-jump-to-source= anywhere on the row) to go to the row
   in the list.
-- A list's name is its =:name= (=:name="Nate"=), or else the heading
+- A list's name is its =:name= (~:name="Nate"~), or else the heading
   it is under.  Its =:keyword= is shown in the =keyword= column.
 - A video in several lists appears once, from the first of them in
   the file.  A summary never reads another summary.
 - Choose the rows with the same filters as lists: =:newest=,
   =:since= (including =-7d=), =:min-length=, =:match=, =:type= and
-  =:reverse=t=.  =:scope=subtree= reads only the lists under the
+  ~:reverse=t~.  ~:scope=subtree~ reads only the lists under the
   summary's heading; without it, the whole file.
-- =:hide="wid"= leaves out the videos whose status is one of those
+- ~:hide="wid"~ leaves out the videos whose status is one of those
   letters (here watched, ignored and dropped: what is left to watch).
-  =:show="pl"= shows only those (in progress, later).  Use one or the
+  ~:show="pl"~ shows only those (in progress, later).  Use one or the
   other, not both.  Case does not matter.  A video with no status, or
   a status with none of these letters, is never left out by =:hide=
   nor shown by =:show=.  =:newest= counts the rows that are left.
@@ -419,7 +419,7 @@ agree.
 
 /Updating a summary/.  =C-c C-c= on the summary line rebuilds it from
 the lists as they are, and writes the time on the line
-(=:last-updated=...=).  With =C-u=, it first copies its notes to the
+(~:last-updated=...~).  With =C-u=, it first copies its notes to the
 lists, then updates those lists, then rebuilds.  =M-x
 vidiot-gt-update-all= does that for every summary in the file.  Each
 rebuild is one =undo= step.  Summaries cost no API quota.
@@ -722,7 +722,7 @@ Each request to the YouTube API uses one unit of your daily quota,
   page (none when a page has nothing new).
 
 What updates cost, measured (2026-11-29) on three lists: Sacha Chua's
-channel with =:newest=30=, NFL highlights (=:match=Highlights
+channel with ~:newest=30~, NFL highlights (=:match=Highlights
 :newest=15=, a channel posting more than 50 videos a day) and a
 playlist of about 120 videos:
 
@@ -747,7 +747,7 @@ share:
 - *A full fetch of a huge channel without =:newest= or =:since=*: a
   20,000-video channel is about 400 pages and as many details, up to
   800 units each time.  Always limit such a list, for example with
-  =:newest=20=.
+  ~:newest=20~.
 - *Full updates of many lists*: each costs as much as a first update,
   so =C-u M-x vidiot-gt-update-all= on a large file costs far more
   than an ordinary update.

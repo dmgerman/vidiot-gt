@@ -281,8 +281,8 @@ Add filters after the address, each as ‘:name=value’:
 ‘:match=REGEXP’
      only videos whose title matches ‘REGEXP’, an Emacs regular
      expression; case does not matter.  Quote it when it has spaces:
-     ‘:match’"About That"‘. Without spaces you may leave out the quotes:
-     =:match=National’.
+     ‘:match="About That"’.  Without spaces you may leave out the
+     quotes: ‘:match=National’.
 ‘:type=video’ or ‘:type=stream’
      only videos, or only live streams.  A channel address without a tab
      gets both, so one list can be split this way.
@@ -300,11 +300,11 @@ Add filters after the address, each as ‘:name=value’:
      Summaries::.
 ‘:keyword=WORD’
      a one-word topic for the list, shown in summaries.
-‘:format’"..."=
+‘:format="..."’
      this table's columns; see *note Choosing the columns::.
 
    Filters combine, in any order, and ‘:newest’ comes last: ‘:newest=10
-:match’"About That"= gives the 10 newest videos whose title matches, not
+:match="About That"’ gives the 10 newest videos whose title matches, not
 those of the 10 newest that match.
 
      * Recent long videos (skip the 100 oldest, at least 30 minutes)
@@ -331,9 +331,9 @@ segment makes a big difference:
 
 Line                           API requests   Why
 --------------------------------------------------------------------------------------------
-‘:match’"About That"=          about 800      fetches all 20,000 videos, then filters
-‘:since=20260101 :match’...=   a few          stops at the first page older than the date
-‘:newest=20 :match’...=        a few          stops once it has found 20
+‘:match="About That"’          about 800      fetches all 20,000 videos, then filters
+‘:since=20260101 :match=...’   a few          stops at the first page older than the date
+‘:newest=20 :match=...’        a few          stops once it has found 20
 
    Videos arrive newest first, 50 at a time, so ‘:newest’ and ‘:since’
 let vidiot-gt stop early.  With both, it stops at whichever comes first.
@@ -367,11 +367,11 @@ Line contains           Why
 ‘:offset 0’             a space instead of ‘=’
 ‘:min-length=abc’       not a number
 ‘:since=20261301’       there is no month 13
-‘:match’"About=         the quote is not closed
-‘:match’"[unclosed"=    not a valid regular expression
+‘:match="About’         the quote is not closed
+‘:match="[unclosed"’    not a valid regular expression
 ‘:offst=5’, ‘:foo=1’    no such filter
 ‘:Offset=5’             wrong case
-‘:newest’               no value
+‘:newest=’              no value
 ‘URL junk’              text that is not a filter
 ‘:offset=1 :newest=5’   they count from opposite ends
 
@@ -554,17 +554,17 @@ that you have not watched or set aside:
      Its first cell names the list; follow it (‘C-c C-o’, or ‘M-x
      vidiot-gt-jump-to-source’ anywhere on the row) to go to the row in
      the list.
-   • A list's name is its ‘:name’ (‘:name’"Nate"‘), or else the heading
-     it is under. Its =:keyword’ is shown in the ‘keyword’ column.
+   • A list's name is its ‘:name’ (‘:name="Nate"’), or else the heading
+     it is under.  Its ‘:keyword’ is shown in the ‘keyword’ column.
    • A video in several lists appears once, from the first of them in
      the file.  A summary never reads another summary.
    • Choose the rows with the same filters as lists: ‘:newest’, ‘:since’
      (including ‘-7d’), ‘:min-length’, ‘:match’, ‘:type’ and
      ‘:reverse=t’.  ‘:scope=subtree’ reads only the lists under the
      summary's heading; without it, the whole file.
-   • ‘:hide’"wid"= leaves out the videos whose status is one of those
+   • ‘:hide="wid"’ leaves out the videos whose status is one of those
      letters (here watched, ignored and dropped: what is left to watch).
-     ‘:show’"pl"= shows only those (in progress, later).  Use one or the
+     ‘:show="pl"’ shows only those (in progress, later).  Use one or the
      other, not both.  Case does not matter.  A video with no status, or
      a status with none of these letters, is never left out by ‘:hide’
      nor shown by ‘:show’.  ‘:newest’ counts the rows that are left.
@@ -580,7 +580,7 @@ out by the filters.  The mark goes once the two notes agree.
 
    _Updating a summary_.  ‘C-c C-c’ on the summary line rebuilds it from
 the lists as they are, and writes the time on the line
-(‘:last-updated’...=).  With ‘C-u’, it first copies its notes to the
+(‘:last-updated=...’).  With ‘C-u’, it first copies its notes to the
 lists, then updates those lists, then rebuilds.  ‘M-x
 vidiot-gt-update-all’ does that for every summary in the file.  Each
 rebuild is one ‘undo’ step.  Summaries cost no API quota.
@@ -1035,30 +1035,30 @@ Node: Your first list7925
 Node: Choosing the videos8883
 Node: Playlists and channels9204
 Node: Filters9849
-Node: Large channels12337
-Node: When vidiot-gt does not understand the line13787
-Node: What vidiot-gt writes on the line14946
-Node: Keeping track of what you watch15747
-Node: Status15984
-Node: Notes16666
-Node: What updates keep17012
-Node: Updating17903
-Node: The commands18106
-Node: Ordinary and full updates18829
-Node: While it runs20312
-Node: Summaries21417
-Node: Subscriptions24007
-Node: How tables look27743
-Node: The columns27966
-Node: Choosing the columns29472
-Node: Changing the headings and lines32065
-Node: Subtitle files33467
-Node: Settings35214
-Node: API quota38101
-Node: Troubleshooting40230
-Node: Tables from earlier versions42226
-Node: Info manual43188
-Node: License43761
+Node: Large channels12338
+Node: When vidiot-gt does not understand the line13788
+Node: What vidiot-gt writes on the line14947
+Node: Keeping track of what you watch15748
+Node: Status15985
+Node: Notes16667
+Node: What updates keep17013
+Node: Updating17904
+Node: The commands18107
+Node: Ordinary and full updates18830
+Node: While it runs20313
+Node: Summaries21418
+Node: Subscriptions24009
+Node: How tables look27745
+Node: The columns27968
+Node: Choosing the columns29474
+Node: Changing the headings and lines32067
+Node: Subtitle files33469
+Node: Settings35216
+Node: API quota38103
+Node: Troubleshooting40232
+Node: Tables from earlier versions42228
+Node: Info manual43190
+Node: License43763
 
 End Tag Table
 
