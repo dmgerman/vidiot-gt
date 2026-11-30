@@ -242,4 +242,60 @@ that comes back loses its mark; marks and notes are kept."
             (vidiot-gt-test--drain)
             (should (equal (buffer-string) sync))))))))
 
+;;; The subscriptions format: `vidiot-gt-subscriptions-format'
+
+(ert-deftest vidiot-gt-test/subscriptions-format-default ()
+  "The default format gives the columns subscriptions tables have always had."
+  (should (equal (vidiot-gt--subscription-columns)
+                 '("channel" "keyword" "notes" "videos" "description" "last" "latest"
+                   "subscribers" "channel-id"))))
+
+(ert-deftest vidiot-gt-test/subscriptions-format-chooses-and-orders ()
+  "A format chooses the columns and their order; the cells follow it."
+  (let ((vidiot-gt-subscriptions-format "%c %d %T %k %n"))
+    (should (equal (vidiot-gt--subscription-columns)
+                   '("channel" "last" "latest" "keyword" "notes")))
+    (should (equal (vidiot-gt--subscription-cells
+                    '((title . "A") (url . "u") (keyword . "emacs") (notes . ("x"))
+                      (last . "2026-11-29") (latest . "New video") (videos . "42")))
+                   '("[[u][A]]" "2026-11-29" "New video" "emacs" "x")))))
+
+(ert-deftest vidiot-gt-test/subscriptions-format-places-note-columns ()
+  "%nK places the K-th note column on its own."
+  (let ((vidiot-gt-subscriptions-user-column-names '("seen" "notes"))
+        (vidiot-gt-subscriptions-format "%c %n2 %k %n1"))
+    (should (equal (vidiot-gt--subscription-columns)
+                   '("channel" "notes" "keyword" "seen")))
+    (should (equal (vidiot-gt--subscription-cells
+                    '((title . "A") (url . "u") (keyword . "k") (notes . ("s" "n"))))
+                   '("[[u][A]]" "n" "k" "s")))))
+
+(ert-deftest vidiot-gt-test/subscriptions-format-refuses-losing-data ()
+  "A format without the channel, the keyword or the notes is refused: a
+rewrite would lose them.  So is a code that is not a field."
+  (dolist (format '("%k %n %V" "%c %n %V" "%c %k %V" "%c %k %n %x"))
+    (let ((vidiot-gt-subscriptions-format format))
+      (should-error (vidiot-gt--subscription-columns) :type 'user-error))))
+
+(ert-deftest vidiot-gt-test/subscriptions-format-change-rewrites-table ()
+  "A table written in another layout is read by its header and rewritten
+in the format's; keywords and notes are kept."
+  (let ((failing-feed nil)
+        (vidiot-gt-subscriptions-format "%c %k %n %d %T %i"))
+    (vidiot-gt-test--with-subscriptions (lambda (_cb) (error "should not be called"))
+      (with-temp-buffer
+        (org-mode)
+        (insert "#+VIDIOT-GT_SUBSCRIPTIONS:\n"
+                "| channel | keyword | notes | videos | description | last | latest | subscribers | channel-id |\n"
+                "|-\n"
+                "| [[https://www.youtube.com/@alpha][Alpha Channel]] | emacs | good | 1 | d | | | 2 | UCalpha |\n")
+        (goto-char (point-min))
+        (vidiot-gt-update-at-point)
+        (should (equal (vidiot-gt-test--header-cells)
+                       '("channel" "keyword" "notes" "last" "latest" "channel-id")))
+        (let ((alpha (vidiot-gt-test--subscription "@alpha")))
+          (should (equal (cdr (assoc 'keyword alpha)) "emacs"))
+          (should (equal (cdr (assoc 'notes alpha)) '("good")))
+          (should (equal (cdr (assoc 'last alpha)) "2026-11-29")))))))
+
 ;;; vidiot-gt-subscriptions-test.el ends here

@@ -40,6 +40,23 @@
   :type 'string
   :group 'vidiot-gt)
 
+(defconst vidiot-gt--subscription-format-codes
+  '(("%c" . channel) ("%k" . keyword) ("%n" . notes) ("%V" . videos)
+    ("%D" . description) ("%d" . last) ("%T" . latest) ("%u" . subscribers)
+    ("%i" . channel-id))
+  "The field codes of a subscriptions format, and the field each names.
+A field's column is named after it.")
+
+(defcustom vidiot-gt-subscriptions-format "%c %k %n %V %D %d %T %u %i"
+  "The columns of subscriptions tables, as field codes in order.
+%c channel, %k keyword, %n the note columns (or %n1 %n2 ... one by
+one), %V videos, %D description, %d date and %T title of the latest
+upload, %u subscribers, %i channel ID.  The format must hold %c, %k and
+the notes, which a rewrite would otherwise lose.  Without %i each
+update looks the channels' IDs up again, one request each."
+  :type 'string
+  :group 'vidiot-gt)
+
 (defcustom vidiot-gt-subscriptions-width 40
   "Widest a subscriptions table shows a channel name, description or title.
 In screen columns: a wide character, such as a Japanese one, counts
@@ -49,10 +66,10 @@ as two.  Longer text is cut and ends with an ellipsis."
 
 (defcustom vidiot-gt-subscriptions-user-column-names '("notes")
   "The names of the columns yours to write in, in subscriptions tables.
-They follow the keyword column; nil means none.  Lists and summaries
-take theirs from `vidiot-gt-user-column-names'.  A name may not be one
-of the table's own column names (channel, keyword, videos,
-description, last, latest, subscribers, channel-id)."
+`vidiot-gt-subscriptions-format' places them; nil means none.  Lists
+and summaries take theirs from `vidiot-gt-user-column-names'.  A name
+may not be one of the table's own column names (channel, keyword,
+videos, description, last, latest, subscribers, channel-id)."
   :type '(repeat string)
   :group 'vidiot-gt)
 
@@ -78,22 +95,39 @@ subscriptions table calls it.")
   "Return the regexp matching a subscriptions line; group 1 is its body."
   (vidiot-gt--line-regexp vidiot-gt-subscriptions-directive))
 
+(defun vidiot-gt--subscription-own-columns ()
+  "Return the names of the columns of a subscriptions table that are not notes."
+  (mapcar (lambda (code) (symbol-name (cdr code)))
+          (seq-remove (lambda (code) (eq (cdr code) 'notes))
+                      vidiot-gt--subscription-format-codes)))
+
 (defun vidiot-gt--subscription-user-columns ()
   "Return `vidiot-gt-subscriptions-user-column-names', after checking them.
 Signal `user-error' when one is a subscriptions table's own column."
-  (let* ((own '("channel" "keyword" "videos" "description" "last" "latest" "subscribers"
-                "channel-id"))
-         (clash (seq-filter (lambda (name) (member name own))
-                            vidiot-gt-subscriptions-user-column-names)))
+  (let ((clash (seq-filter (lambda (name) (member name (vidiot-gt--subscription-own-columns)))
+                           vidiot-gt-subscriptions-user-column-names)))
     (when clash
       (user-error "vidiot-gt: The names in vidiot-gt-subscriptions-user-column-names include %s, which subscriptions tables use for their own column"
                   (mapconcat #'identity clash ", ")))
     vidiot-gt-subscriptions-user-column-names))
 
+(defun vidiot-gt--subscription-fields ()
+  "Return the fields of `vidiot-gt-subscriptions-format', after checking it."
+  (vidiot-gt--check-format vidiot-gt-subscriptions-format
+                           (vidiot-gt--parse-format vidiot-gt-subscriptions-format
+                                                    vidiot-gt--subscription-format-codes)
+                           (length (vidiot-gt--subscription-user-columns))
+                           '(channel keyword)
+                           vidiot-gt--subscription-format-codes))
+
 (defun vidiot-gt--subscription-columns ()
-  "Return the column names of a subscriptions table."
-  (append '("channel" "keyword") (vidiot-gt--subscription-user-columns)
-          '("videos" "description" "last" "latest" "subscribers" "channel-id")))
+  "Return the column names of a subscriptions table, in its format's order."
+  (seq-mapcat (lambda (field)
+                (pcase field
+                  ('notes (copy-sequence (vidiot-gt--subscription-user-columns)))
+                  (`(note . ,k) (list (nth (1- k) (vidiot-gt--subscription-user-columns))))
+                  (_ (list (symbol-name field)))))
+              (vidiot-gt--subscription-fields)))
 
 (defun vidiot-gt--one-line (text &optional width)
   "Return the first line of TEXT, trimmed, at most WIDTH (100) characters.
@@ -143,7 +177,8 @@ not know is refused with a `user-error'."
                    (header (and (cdr lines) (vidiot-gt--separator-p (cadr lines))
                                 (vidiot-gt--row-cells (car lines))))
                    (unknown (seq-remove (lambda (name)
-                                          (member name (vidiot-gt--subscription-columns)))
+                                          (or (member name (vidiot-gt--subscription-own-columns))
+                                              (member name (vidiot-gt--subscription-user-columns))))
                                         header)))
               (unless header
                 (user-error "vidiot-gt: The subscriptions table has no header line"))
@@ -161,20 +196,22 @@ not know is refused with a `user-error'."
 
 (defun vidiot-gt--subscription-cells (row)
   "Return the cells of subscription ROW, in the order of the columns."
-  (let ((get (lambda (key) (or (cdr (assoc key row)) ""))))
-    (append (list (concat (if (cdr (assoc 'gone row)) (concat vidiot-gt--warning-mark " ") "")
-                          (format "[[%s][%s]]" (funcall get 'url)
-                                  (vidiot-gt--narrow
-                                   (replace-regexp-in-string "[][|]" " " (funcall get 'title)))))
-                  (funcall get 'keyword))
-            (seq-map-indexed (lambda (_name i) (or (nth i (cdr (assoc 'notes row))) ""))
-                             (vidiot-gt--subscription-user-columns))
-            (list (funcall get 'videos)
-                  (vidiot-gt--narrow (funcall get 'description))
-                  (funcall get 'last)
-                  (vidiot-gt--narrow (vidiot-gt--one-line (funcall get 'latest)))
-                  (funcall get 'subscribers)
-                  (funcall get 'channel-id)))))
+  (let ((get (lambda (key) (or (cdr (assoc key row)) "")))
+        (note (lambda (k) (or (nth (1- k) (cdr (assoc 'notes row))) ""))))
+    (seq-mapcat
+     (lambda (field)
+       (pcase field
+         ('channel
+          (list (concat (if (cdr (assoc 'gone row)) (concat vidiot-gt--warning-mark " ") "")
+                        (format "[[%s][%s]]" (funcall get 'url)
+                                (vidiot-gt--narrow
+                                 (replace-regexp-in-string "[][|]" " " (funcall get 'title)))))))
+         ('notes (mapcar note (number-sequence 1 (length (vidiot-gt--subscription-user-columns)))))
+         (`(note . ,k) (list (funcall note k)))
+         ('description (list (vidiot-gt--narrow (funcall get 'description))))
+         ('latest (list (vidiot-gt--narrow (vidiot-gt--one-line (funcall get 'latest)))))
+         (_ (list (funcall get field)))))
+     (vidiot-gt--subscription-fields))))
 
 (defun vidiot-gt--subscriptions-text (rows)
   "Return the aligned text of a subscriptions table of ROWS, by title."

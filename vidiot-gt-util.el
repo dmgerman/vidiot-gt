@@ -286,21 +286,23 @@ That is one of its own columns, or one of `vidiot-gt-user-column-names'."
     ("%t" . type) ("%l" . duration) ("%d" . date) ("%v" . video) ("%T" . title))
   "The field codes of a table format, and the field each names.")
 
-(defun vidiot-gt--parse-format (format)
+(defun vidiot-gt--parse-format (format &optional codes)
   "Return the fields FORMAT names, in order.
-A field is a symbol, or (note . K) for %nK, the K-th user column.
+CODES are the field codes, by default `vidiot-gt--format-codes'.  A
+field is a symbol, or (note . K) for %nK, the K-th user column.
 Signal `user-error' for a code that is not a field, or a field named
 twice."
-  (let ((fields (mapcar (lambda (code)
-                          (cond
-                           ((assoc code vidiot-gt--format-codes)
-                            (cdr (assoc code vidiot-gt--format-codes)))
-                           ((string-match "\\`%n\\([0-9]+\\)\\'" code)
-                            (cons 'note (string-to-number (match-string 1 code))))
-                           (t (user-error "vidiot-gt: Format %S: %s is not a field (%s %%n1 %%n2 ...)"
-                                          format code
-                                          (mapconcat #'car vidiot-gt--format-codes " ")))))
-                        (split-string format "[[:space:]]+" t))))
+  (let* ((codes (or codes vidiot-gt--format-codes))
+         (fields (mapcar (lambda (code)
+                           (cond
+                            ((assoc code codes)
+                             (cdr (assoc code codes)))
+                            ((string-match "\\`%n\\([0-9]+\\)\\'" code)
+                             (cons 'note (string-to-number (match-string 1 code))))
+                            (t (user-error "vidiot-gt: Format %S: %s is not a field (%s %%n1 %%n2 ...)"
+                                           format code
+                                           (mapconcat #'car codes " ")))))
+                         (split-string format "[[:space:]]+" t))))
     (when (/= (length fields) (length (delete-dups (copy-sequence fields))))
       (user-error "vidiot-gt: Format %S names a field twice" format))
     fields))
@@ -308,12 +310,21 @@ twice."
 (defun vidiot-gt--format-fields (format summary)
   "Return the fields of FORMAT for a summary when SUMMARY, else a list.
 Signal `user-error' when FORMAT leaves out a field that would lose
-data: the video link (%v), the notes (%n, or every %nK, unless there
-are no note columns), or a list's index (%#).  Also when it mixes %n
-with %nK, or names a user column that does not exist."
-  (let* ((fields (vidiot-gt--parse-format format))
-         (count (vidiot-gt--user-column-count))
-         (placed (mapcar #'cdr (seq-filter #'consp fields))))
+data: the video link (%v), a list's index (%#), or the notes; see
+`vidiot-gt--check-format'."
+  (vidiot-gt--check-format format (vidiot-gt--parse-format format)
+                           (vidiot-gt--user-column-count)
+                           (cons 'video (unless summary '(index)))
+                           vidiot-gt--format-codes))
+
+(defun vidiot-gt--check-format (format fields count required codes)
+  "Return FIELDS, those of FORMAT, after checking that they lose no data.
+COUNT is the number of user columns, REQUIRED the fields the table
+needs, and CODES the field codes, which name fields in messages.
+Signal `user-error' when FIELDS leave out one of REQUIRED or the notes
+\(%n, or every %nK, unless there are no note columns), mix %n with
+%nK, or name a user column that does not exist."
+  (let ((placed (mapcar #'cdr (seq-filter #'consp fields))))
     (when placed
       (when (memq 'notes fields)
         (user-error "vidiot-gt: Format %S has both %%n and %%nK; use one or the other" format))
@@ -326,12 +337,11 @@ with %nK, or names a user column that does not exist."
         (when missing
           (user-error "vidiot-gt: Format %S leaves out %s, whose notes would be lost"
                       format (mapconcat (lambda (k) (format "%%n%d" k)) missing " ")))))
-    (dolist (need (append '(video)
-                          (when (and (> count 0) (null placed)) '(notes))
-                          (unless summary '(index))))
+    (dolist (need (append required
+                          (when (and (> count 0) (null placed)) '(notes))))
       (unless (memq need fields)
         (user-error "vidiot-gt: Format %S leaves out %s, which the table needs"
-                    format (car (rassq need vidiot-gt--format-codes)))))
+                    format (car (rassq need codes)))))
     fields))
 
 (defun vidiot-gt--table-fields (summary &optional format)

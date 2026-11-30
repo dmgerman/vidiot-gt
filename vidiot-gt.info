@@ -644,6 +644,16 @@ with its latest upload:
      ‘videos’ and ‘subscribers’ are YouTube's counts; ‘description’ is
      the first line of the channel's description.  The rows are sorted
      by channel name.
+   • ‘vidiot-gt-subscriptions-format’ chooses the columns and their
+     order, as field codes: ‘%c’ channel, ‘%k’ keyword, ‘%n’ the note
+     columns (or ‘%n1 %n2’ ... one by one), ‘%V’ videos, ‘%D’
+     description, ‘%d’ date and ‘%T’ title of the latest upload, ‘%u’
+     subscribers, ‘%i’ channel ID.  The default, ‘"%c %k %n %V %D %d %T
+     %u %i"’, gives the table above.  It must hold ‘%c’, ‘%k’ and the
+     notes, which a rewrite would otherwise lose.  Without ‘%i’ each
+     update looks the channels' IDs up again.  A table is read by its
+     header, so changing the format rewrites it in the new layout on the
+     next update.
    • Channel names, descriptions and titles are cut to
      ‘vidiot-gt-subscriptions-width’ screen columns (40), ending in ‘…’;
      a wide character, such as a Japanese one, counts as two.
@@ -952,6 +962,7 @@ Subscriptions Directive
 =======================
 
      (setq vidiot-gt-subscriptions-directive "#+VIDIOT-GT_SUBSCRIPTIONS")  ; Default
+     (setq vidiot-gt-subscriptions-format "%c %k %n %V %D %d %T %u %i")  ; Default
      (setq vidiot-gt-subscriptions-width 40)  ; Default: widest name, description or title
      (setq vidiot-gt-subscriptions-user-column-names '("notes"))  ; Default: your columns
 
@@ -1144,30 +1155,30 @@ Node: 3 Add Manual Notes21253
 Node: 4 Update Behavior21871
 Node: 5 Summaries25191
 Node: 6 Subscriptions28550
-Node: Table Format31345
-Node: Status33078
-Node: Choosing the columns34445
-Node: Headings36414
-Node: Subtitle Files38051
-Node: Configuration39904
-Node: API Key40262
-Node: Max Results Per Request40417
-Node: Directive Prefix40636
-Node: Note Columns41039
-Node: Table Formats42193
-Node: Summary Directive42540
-Node: Subscriptions Directive42775
-Node: Background Updates43220
-Node: Scrape Margin43531
-Node: Authinfo Lookup Coordinates43914
-Node: Requirements44347
-Node: API Quota44562
-Node: Troubleshooting46795
-Node: ``YouTube API key not set''47019
-Node: ``YouTube API error ...''47514
-Node: Table not updating47915
-Node: Info manual48229
-Node: License48935
+Node: Table Format32049
+Node: Status33782
+Node: Choosing the columns35149
+Node: Headings37118
+Node: Subtitle Files38755
+Node: Configuration40608
+Node: API Key40966
+Node: Max Results Per Request41121
+Node: Directive Prefix41340
+Node: Note Columns41743
+Node: Table Formats42897
+Node: Summary Directive43244
+Node: Subscriptions Directive43479
+Node: Background Updates44007
+Node: Scrape Margin44318
+Node: Authinfo Lookup Coordinates44701
+Node: Requirements45134
+Node: API Quota45349
+Node: Troubleshooting47582
+Node: ``YouTube API key not set''47806
+Node: ``YouTube API error ...''48301
+Node: Table not updating48702
+Node: Info manual49016
+Node: License49722
 
 End Tag Table
 

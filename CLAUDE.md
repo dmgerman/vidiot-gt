@@ -326,9 +326,15 @@ dispatched by `vidiot-gt--update-directive` to
 `vidiot-gt--update-subscriptions`.  `vidiot-gt-update-all` does not
 touch it.
 
-- Columns (`vidiot-gt--subscription-columns`): channel, keyword, the
-  note columns, videos, description, last, latest, subscribers,
-  channel-id.  No status column (user, 2026-11-30).  The note columns
+- Columns (`vidiot-gt--subscription-columns`): set by
+  `vidiot-gt-subscriptions-format` (default `"%c %k %n %V %D %d %T %u %i"`:
+  channel, keyword, the note columns, videos, description, last,
+  latest, subscribers, channel-id), parsed with the shared
+  `vidiot-gt--parse-format` and `vidiot-gt--check-format` over
+  `vidiot-gt--subscription-format-codes` (a field's column is named
+  after its symbol); %c, %k and the notes are required.  Reading
+  accepts any subscription column, so a table in an old layout is
+  rewritten in the format's.  No status column (user, 2026-11-30).  The note columns
   are `vidiot-gt-subscriptions-user-column-names` (default
   `("notes")`), checked by `vidiot-gt--subscription-user-columns`;
   they are read with `vidiot-gt--notes-by-name` given those names, so
