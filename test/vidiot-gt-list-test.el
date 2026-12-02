@@ -1136,9 +1136,12 @@ is not new: it was left out before, so it gets no row and no lookup."
         (should vidiot-gt-test--async-queue)
         (should (= (length (vidiot-gt-test--jobs)) 1))
         (should (string-match-p "updating"
-                                (overlay-get (car (vidiot-gt-test--jobs)) 'after-string)))
+                                (overlay-get (car (vidiot-gt-test--jobs)) 'before-string)))
+        (should vidiot-gt-working-mode)
+        (should (equal (vidiot-gt--working-lighter) " vidiot[1]"))
         (vidiot-gt-test--drain)
         (should (null (vidiot-gt-test--jobs)))
+        (should-not vidiot-gt-working-mode)
         (should (equal (vidiot-gt-test--sorted-ids) '("v1" "v2" "v3" "v4" "v5")))))))
 
 (ert-deftest vidiot-gt-test/async-keeps-edits-made-meanwhile ()
@@ -1710,5 +1713,13 @@ and nothing is written."
       (should (string-match-p ":scraped=" (vidiot-gt-test--first-line)))
       (should (null (vidiot-gt-test--parsed-rows)))
       (should-not (vidiot-gt--jobs)))))
+
+(ert-deftest vidiot-gt-test/update-report-says-a-refresh-fetches-only-new-videos ()
+  "An ordinary update says it fetched only what came after the last scrape."
+  (should (equal (vidiot-gt--update-report '(:incremental nil) 20 3)
+                 "20 videos, 3 new"))
+  (should (equal (vidiot-gt--update-report
+                  '(:incremental t :scraped "2026-12-02T10:15:03+09:00") 20 0)
+                 "20 videos, 0 new; only videos added since 2026-12-02T10:15:03+09:00 were fetched, C-u fetches all")))
 
 ;;; vidiot-gt-list-test.el ends here

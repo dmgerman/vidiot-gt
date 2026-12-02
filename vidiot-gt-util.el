@@ -1079,6 +1079,19 @@ at the end."
 Batch Emacs always fetches synchronously, so scripts finish their work."
   (and vidiot-gt-async (not noninteractive)))
 
+(defface vidiot-gt-working
+  '((t :inherit warning))
+  "Face of the marker on a directive whose update is under way."
+  :group 'vidiot-gt)
+
+(defun vidiot-gt--job-show (ov text)
+  "Show TEXT in the marker of job OV, or no marker when TEXT is nil.
+The marker goes at the start of the directive line, where a long or
+truncated line cannot push it out of sight."
+  (overlay-put ov 'before-string
+               (when text
+                 (propertize (format "[vidiot-gt: %s] " text) 'face 'vidiot-gt-working))))
+
 (defun vidiot-gt--make-job (state text &rest properties)
   "Return a new background job on this line, in STATE, showing TEXT.
 PROPERTIES, NAME VALUE ..., are put on its overlay too."
@@ -1087,11 +1100,36 @@ PROPERTIES, NAME VALUE ..., are put on its overlay too."
   (let ((ov (make-overlay (line-beginning-position) (line-end-position) nil t nil)))
     (overlay-put ov 'vidiot-gt-job t)
     (overlay-put ov 'vidiot-gt-state state)
-    (overlay-put ov 'after-string
-                 (propertize (format "  [vidiot-gt: %s]" text) 'face 'shadow))
+    (vidiot-gt--job-show ov text)
     (mapc (lambda (pair) (overlay-put ov (car pair) (cadr pair)))
           (seq-partition properties 2))
+    (vidiot-gt--jobs-changed (current-buffer))
     ov))
+
+(defun vidiot-gt--job-end (ov)
+  "Remove job OV, and with it its marker."
+  (let ((buffer (overlay-buffer ov)))
+    (delete-overlay ov)
+    (vidiot-gt--jobs-changed buffer)))
+
+(defun vidiot-gt--working-lighter ()
+  "Return the mode-line count of this buffer's jobs under way."
+  (let ((active (seq-count #'vidiot-gt--job-active-p (vidiot-gt--jobs))))
+    (if (> active 0) (format " vidiot[%d]" active) "")))
+
+(define-minor-mode vidiot-gt-working-mode
+  "Show in the mode line how many vidiot-gt updates are under way.
+The update commands turn it on while the buffer has updates in the
+background, and off when they are done."
+  :lighter (:eval (vidiot-gt--working-lighter)))
+
+(defun vidiot-gt--jobs-changed (buffer)
+  "Bring the mode-line count of jobs under way in BUFFER up to date."
+  (when (buffer-live-p buffer)
+    (with-current-buffer buffer
+      (vidiot-gt-working-mode
+       (if (seq-some #'vidiot-gt--job-active-p (vidiot-gt--jobs)) 1 -1))
+      (force-mode-line-update))))
 
 (defun vidiot-gt--jobs (&optional buffer)
   "Return the background update overlays of BUFFER (default: current)."
@@ -1139,14 +1177,15 @@ the whole batch is done; see `vidiot-gt--batch-advance'."
         (label (overlay-get ov 'vidiot-gt-label)))
     (if (null batch)
         (progn
-          (delete-overlay ov)
+          (vidiot-gt--job-end ov)
           (if error
               (message "vidiot-gt: %s failed: %s" label error)
             (message "vidiot-gt: updated %s (%s)" label detail)))
       (overlay-put ov 'vidiot-gt-state (if error 'failed 'done))
       (overlay-put ov 'vidiot-gt-error error)
-      (overlay-put ov 'after-string nil)
-      (vidiot-gt--batch-advance buffer batch))))
+      (vidiot-gt--job-show ov nil)
+      (vidiot-gt--batch-advance buffer batch)
+      (vidiot-gt--jobs-changed buffer))))
 
 (defun vidiot-gt--batch-advance (buffer batch)
   "Run the queued jobs of BATCH in BUFFER, up to `vidiot-gt-max-parallel'.
@@ -1172,12 +1211,16 @@ that returns non-nil when it did its work."
                 (seq-take queued (max 0 (- vidiot-gt-max-parallel running)))))
       (let ((rebuilt (seq-count (lambda (ov) (funcall (overlay-get ov 'vidiot-gt-when-done) ov))
                                 summaries)))
-        (mapc #'delete-overlay all)
-        (message "vidiot-gt: updated %d of %d lists%s%s"
+        (mapc #'vidiot-gt--job-end all)
+        (message "vidiot-gt: updated %d of %d lists%s%s%s"
                (- (length jobs) (length failed))
                (length jobs)
                (if (> rebuilt 0)
                    (format ", rebuilt %d summar%s" rebuilt (if (= rebuilt 1) "y" "ies"))
+                 "")
+               (if (seq-some (lambda (ov) (plist-get (overlay-get ov 'vidiot-gt-plan) :incremental))
+                             jobs)
+                   " (only videos added since each list's last scrape; C-u fetches all)"
                  "")
                (if failed
                    (concat "; failed: "
@@ -1202,7 +1245,7 @@ already written stay as they are."
                   (delete-process (get-buffer-process request)))
                 (kill-buffer request))))
           jobs)
-    (mapc #'delete-overlay (vidiot-gt--jobs))
+    (mapc #'vidiot-gt--job-end (vidiot-gt--jobs))
     (message "vidiot-gt: cancelled %d update%s"
              (length jobs) (if (= (length jobs) 1) "" "s"))))
 

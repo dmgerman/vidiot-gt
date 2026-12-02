@@ -351,6 +351,16 @@ An ordinary update fetches only what is newer than the last one
   only looking up the new videos' lengths is saved.
 - If the update fails, the table and =:scraped= stay as they were.
 
+*Changed a filter to let more videos in?  Update with =C-u=.*  An
+ordinary update looks only at videos added since =:scraped=, so a
+change that would bring in older videos shows nothing new until a full
+update: a larger =:newest=, a smaller =:min-length= or =:offset=, an
+earlier =:since=, a different =:match=, address or tab.  A change that
+only leaves videos out works with an ordinary update.  The messages
+say when an update was an ordinary one, such as =vidiot-gt: updated
+@x/videos (20 videos, 0 new; only videos added since
+2026-12-02T10:15:03+09:00 were fetched, C-u fetches all)=.
+
 A full update (=C-u=) fetches the list again from scratch.  It
 refreshes every row's title, date, length and type, drops the videos
 the playlist no longer has (unless you wrote in them), and renumbers
@@ -360,8 +370,12 @@ update.  A line without =:scraped= always gets a full update.
 
 ** While it runs
 
-Updates run in the background: Emacs stays usable, and the line shows
-=[vidiot-gt: updating...]= until its table is written.
+Updates run in the background: Emacs stays usable, and the start of
+the line shows =[vidiot-gt: updating...]= until its table is written
+(=[vidiot-gt: queued...]= while it waits its turn in
+=vidiot-gt-update-all=).  The mode line shows how many updates of the
+file are under way, such as =vidiot[3]=.  The marker's face is
+=vidiot-gt-working=.
 
 - Keep working, in the same file too.  Notes you type in the table
   meanwhile are kept, and the cursor stays on the text it was on, even

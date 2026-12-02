@@ -2,6 +2,14 @@
 
 * Unreleased
 
+- The marker of an update under way is now at the start of the
+  vidiot-gt line, in the face =vidiot-gt-working=, so a long line no
+  longer hides it; a list waiting its turn shows =queued...=.  The
+  mode line shows how many updates of the file are under way, such as
+  =vidiot[3]= (=vidiot-gt-working-mode=).
+- The messages of an ordinary update say that it fetched only the
+  videos added since the last scrape, and that =C-u= fetches all.  A
+  filter changed to let older videos in needs a full update (=C-u=).
 - A summary line that ends in a space is no longer refused as
   unrecognized text.
 

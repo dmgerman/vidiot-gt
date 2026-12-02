@@ -291,6 +291,15 @@ stop early, so return nil for any other playlist."
       (lambda (videos)
         (seq-some (lambda (stop) (funcall stop videos)) active)))))
 
+(defun vidiot-gt--update-report (plan videos new)
+  "Return how an update for PLAN went: VIDEOS in the table, NEW of them new.
+An ordinary update says it only fetched what was added since the last
+scrape, since a filter loosened since then lets no older video in."
+  (concat (format "%d videos, %d new" videos new)
+          (when (plist-get plan :incremental)
+            (format "; only videos added since %s were fetched, C-u fetches all"
+                    (plist-get plan :scraped)))))
+
 (defun vidiot-gt--announce-fetch (plan playlist-id)
   "Say that PLAYLIST-ID is being fetched, with the filters of PLAN."
   (let* ((offset (plist-get plan :offset))
@@ -300,7 +309,8 @@ stop early, so return nil for any other playlist."
          (match (plist-get plan :match))
          (active (delq nil
                        (list (when (plist-get plan :incremental)
-                               (format "since last scrape %s" (plist-get plan :scraped)))
+                               (format "only videos added since %s; C-u fetches all"
+                                       (plist-get plan :scraped)))
                              (when (> offset 0)
                                (format "skipping first %d" offset))
                              (when newest (format "newest %d" newest))
@@ -505,8 +515,9 @@ background version."
                          (plist-get options :skip-p)))
                (result (vidiot-gt--final-rows plan options (cdr table) fetched)))
           (vidiot-gt--write-update plan (car table) (car result))
-          (message "Updated playlist with %d videos (%d new)"
-                   (length (nth 1 result)) (length (nth 2 result)))
+          (message "Updated playlist: %s"
+                   (vidiot-gt--update-report plan (length (nth 1 result))
+                                             (length (nth 2 result))))
           t)))))
 
 (defun vidiot-gt--start-update (full &optional batch)
@@ -534,7 +545,7 @@ Signal `user-error' when the directive is malformed or already updating."
                               vidiot-gt--answers))
                        found)))
     (vidiot-gt--require-api-key)
-    (let ((ov (vidiot-gt--make-job 'queued "updating..."
+    (let ((ov (vidiot-gt--make-job 'queued "queued..."
                                    'vidiot-gt-plan plan
                                    'vidiot-gt-label (vidiot-gt--plan-label plan)
                                    'vidiot-gt-run #'vidiot-gt--run-job
@@ -547,6 +558,7 @@ Signal `user-error' when the directive is malformed or already updating."
   "Start the queued background update OV."
   (when (eq (overlay-get ov 'vidiot-gt-state) 'queued)
     (overlay-put ov 'vidiot-gt-state 'running)
+    (vidiot-gt--job-show ov "updating...")
     (let* ((plan (overlay-get ov 'vidiot-gt-plan))
            (request (lambda (url callback &optional recover)
                       (vidiot-gt--job-request ov url callback recover)))
@@ -610,9 +622,9 @@ the update are kept."
                        plan)
                (car table) (car result))
               (vidiot-gt--job-finish ov nil
-                                     (format "%d videos, %d new"
-                                             (length (nth 1 result))
-                                             (length (nth 2 result)))))
+                                     (vidiot-gt--update-report plan
+                                                               (length (nth 1 result))
+                                                               (length (nth 2 result)))))
           (vidiot-gt--job-finish
            ov "the directive changed during the update, so it was not written")))))))
 
