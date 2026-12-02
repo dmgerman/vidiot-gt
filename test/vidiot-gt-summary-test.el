@@ -614,4 +614,9 @@ without one leaves the cell empty."
   "`:hide' and `:show' are for summaries; lists keep every row."
   (should (equal (car (vidiot-gt--parse-directive-args "https://www.youtube.com/@x :hide=w")) nil)))
 
+(ert-deftest vidiot-gt-test/summary-line-may-end-in-a-space ()
+  "A space after the last parameter of a summary line is not text."
+  (should (equal (vidiot-gt--parse-summary-args ":since=2026-11-25 :hide=\"wid\" ")
+                 '(t ((since . "2026-11-25") (hide . "wid"))))))
+
 ;;; vidiot-gt-summary-test.el ends here

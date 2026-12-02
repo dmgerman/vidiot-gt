@@ -80,8 +80,9 @@ each rebuild.")
   "Parse LINE, the body of a summary directive, into (t PARAMS).
 PARAMS is an alist of the `vidiot-gt--summary-param-specs' in LINE.
 Return (nil LEFTOVER) when LINE holds anything else, LEFTOVER being
-the text that could not be read."
-  (let ((stripped (vidiot-gt--strip-params line vidiot-gt--summary-param-specs)))
+the text that could not be read.  Space around LINE does not count."
+  (let ((stripped (vidiot-gt--strip-params (string-trim line)
+                                           vidiot-gt--summary-param-specs)))
     (if (and (listp stripped)
              (string-empty-p (string-trim (car stripped))))
         (list t (cadr stripped))
