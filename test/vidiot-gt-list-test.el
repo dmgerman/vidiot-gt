@@ -348,7 +348,7 @@ even if a matching directive exists further up in the buffer."
           (should (equal ids '("v1" "v2" "v3"))))))))
 
 (ert-deftest vidiot-gt-test/min-length-filtered-videos-with-old-notes-marked-na ()
-  "Videos filtered out but present in the old table keep their index."
+  "Videos filtered out but present in the old table stay, with today's index."
   (let ((fetched (vidiot-gt-test--fake-videos-with-durations
                   '(("v-long" "PT45M") ("v-short" "PT5M")))))
     (cl-letf (((symbol-function 'vidiot-gt--fetch-all-videos)
@@ -364,10 +364,11 @@ even if a matching directive exists further up in the buffer."
                                rows)))
           ;; The long one is kept.
           (should (equal (cdr (assoc 'index (cdr (assoc "v-long" by-vid)))) "0"))
-          ;; The short one is preserved with the index and annotation it had.
+          ;; The short one is preserved with its annotation, and the
+          ;; index the fetch gave it.
           (let ((s (cdr (assoc "v-short" by-vid))))
             (should s)
-            (should (equal (cdr (assoc 'index s)) "0"))
+            (should (equal (cdr (assoc 'index s)) "1"))
             (should (equal (vidiot-gt-test--note s 0) "oldnote"))))))))
 
 ;;; :min-length malformed directive rejection
@@ -1556,6 +1557,127 @@ do not sort above newer videos; their status is kept."
       (should (equal (cdr (assoc 'index (seq-find (lambda (r) (equal (cdr (assoc 'video-id r)) "v0"))
                                                   (vidiot-gt-test--parsed-rows))))
                      "0")))))
+
+(ert-deftest vidiot-gt-test/refresh-shifts-rows-not-fetched ()
+  "Rows the refresh does not reach move as far as the oldest row it
+fetched again, so they stay below the new videos (bead emacs-416)."
+  (vidiot-gt-test--with-scrape
+      '((("v5" "2026-11-27T10:00:00Z" "five") ("v4" "2026-11-25T10:00:00Z" "four"))
+        (("v3" "2026-11-10T10:00:00Z" "three") ("v2" "2026-11-09T10:00:00Z" "two")))
+      5
+    (with-temp-buffer
+      (org-mode)
+      ;; Written when the playlist held six more videos: v4 was 8, v1 was 7.
+      (insert "#+VIDIOT-GT_LIST: https://www.youtube.com/@x/videos :channel-id=UCx"
+              " :scraped=2026-11-26T00:00:00Z\n"
+              "| # | status | date | notes | type | duration | published | video | title |\n"
+              "|---+--------+------+-------+------+----------+-----------+-------+-------|\n"
+              "| 8 | w |  |  | video | 10:00 | 2026-11-25 | [[https://www.youtube.com/watch?v=v4][v4]] | four |\n"
+              "| 7 |  |  | kept | video | 10:00 | 2026-11-01 | [[https://www.youtube.com/watch?v=v1][v1]] | one |\n")
+      (goto-char (point-min))
+      (vidiot-gt-update-at-point)
+      (should (equal (mapcar (lambda (r) (list (cdr (assoc 'video-id r)) (cdr (assoc 'index r))))
+                             (vidiot-gt-test--parsed-rows))
+                     '(("v5" "3") ("v4" "2") ("v1" "1")))))))
+
+(ert-deftest vidiot-gt-test/refresh-newest-keeps-the-newest-after-a-shift ()
+  "`:newest' keeps the newest videos, not old rows with a stale index."
+  (vidiot-gt-test--with-scrape
+      '((("v5" "2026-11-27T10:00:00Z" "five") ("v4" "2026-11-25T10:00:00Z" "four"))
+        (("v3" "2026-11-10T10:00:00Z" "three") ("v2" "2026-11-09T10:00:00Z" "two")))
+      5
+    (with-temp-buffer
+      (org-mode)
+      (insert "#+VIDIOT-GT_LIST: https://www.youtube.com/@x/videos :newest=2 :channel-id=UCx"
+              " :scraped=2026-11-26T00:00:00Z\n"
+              "| # | status | date | notes | type | duration | published | video | title |\n"
+              "|---+--------+------+-------+------+----------+-----------+-------+-------|\n"
+              "| 8 |  |  |  | video | 10:00 | 2026-11-25 | [[https://www.youtube.com/watch?v=v4][v4]] | four |\n"
+              "| 5 |  |  |  | video | 10:00 | 2026-11-01 | [[https://www.youtube.com/watch?v=v1][v1]] | one |\n")
+      (goto-char (point-min))
+      (vidiot-gt-update-at-point)
+      (should (equal (mapcar (lambda (r) (cdr (assoc 'video-id r)))
+                             (vidiot-gt-test--parsed-rows))
+                     '("v5" "v4"))))))
+
+(ert-deftest vidiot-gt-test/refresh-shifts-annotated-rows-left-out ()
+  "An annotated row that `:newest' leaves out is kept with its shifted index."
+  (vidiot-gt-test--with-scrape
+      '((("v5" "2026-11-27T10:00:00Z" "five") ("v4" "2026-11-25T10:00:00Z" "four"))
+        (("v3" "2026-11-10T10:00:00Z" "three") ("v2" "2026-11-09T10:00:00Z" "two")))
+      5
+    (with-temp-buffer
+      (org-mode)
+      (insert "#+VIDIOT-GT_LIST: https://www.youtube.com/@x/videos :newest=2 :channel-id=UCx"
+              " :scraped=2026-11-26T00:00:00Z\n"
+              "| # | status | date | notes | type | duration | published | video | title |\n"
+              "|---+--------+------+-------+------+----------+-----------+-------+-------|\n"
+              "| 8 |  |  |  | video | 10:00 | 2026-11-25 | [[https://www.youtube.com/watch?v=v4][v4]] | four |\n"
+              "| 7 | w |  |  | video | 10:00 | 2026-11-01 | [[https://www.youtube.com/watch?v=v1][v1]] | one |\n")
+      (goto-char (point-min))
+      (vidiot-gt-update-at-point)
+      (should (equal (mapcar (lambda (r) (list (cdr (assoc 'video-id r)) (cdr (assoc 'index r))))
+                             (vidiot-gt-test--parsed-rows))
+                     '(("v5" "4") ("v4" "3") ("v1" "2")))))))
+
+;;; Warning when indices change
+
+(ert-deftest vidiot-gt-test/index-changes-lists-renumbered-videos ()
+  "Only videos in both tables whose index differs are changes."
+  (should (equal (vidiot-gt--index-changes
+                  '(((index . "8") (video-id . "a"))
+                    ((index . "7") (video-id . "b")))
+                  '(((index . "9") (video-id . "c"))
+                    ((index . "2") (video-id . "a"))
+                    ((index . "7") (video-id . "b"))))
+                 '(("a" "8" "2")))))
+
+(ert-deftest vidiot-gt-test/refresh-warns-when-indices-change ()
+  "A refresh that renumbers rows already in the table warns, once."
+  (let ((warnings nil))
+    (cl-letf (((symbol-function 'display-warning)
+               (lambda (type message &rest _)
+                 (push (cons type message) warnings))))
+      (vidiot-gt-test--with-scrape
+          '((("v5" "2026-11-27T10:00:00Z" "five") ("v4" "2026-11-25T10:00:00Z" "four"))
+            (("v3" "2026-11-10T10:00:00Z" "three") ("v2" "2026-11-09T10:00:00Z" "two")))
+          5
+        (with-temp-buffer
+          (org-mode)
+          (insert "#+VIDIOT-GT_LIST: https://www.youtube.com/@x/videos :channel-id=UCx"
+                  " :scraped=2026-11-26T00:00:00Z\n"
+                  "| # | status | date | notes | type | duration | published | video | title |\n"
+                  "|---+--------+------+-------+------+----------+-----------+-------+-------|\n"
+                  "| 8 | w |  |  | video | 10:00 | 2026-11-25 | [[https://www.youtube.com/watch?v=v4][v4]] | four |\n"
+                  "| 7 |  |  | kept | video | 10:00 | 2026-11-01 | [[https://www.youtube.com/watch?v=v1][v1]] | one |\n")
+          (goto-char (point-min))
+          (vidiot-gt-update-at-point))))
+    (should (= (length warnings) 1))
+    (should (equal (car (car warnings)) '(vidiot-gt renumbered)))
+    (should (string-match-p (regexp-quote "@x: the # of 2 videos already in the table changed (v4: 8 -> 2)")
+                            (cdr (car warnings))))))
+
+(ert-deftest vidiot-gt-test/refresh-does-not-warn-when-indices-stay ()
+  "A refresh that adds videos and keeps the old indices does not warn."
+  (let ((warnings nil))
+    (cl-letf (((symbol-function 'display-warning)
+               (lambda (type message &rest _)
+                 (push (cons type message) warnings))))
+      (vidiot-gt-test--with-scrape
+          '((("v5" "2026-11-27T10:00:00Z" "five") ("v4" "2026-11-25T10:00:00Z" "four"))
+            (("v3" "2026-11-10T10:00:00Z" "three") ("v2" "2026-11-09T10:00:00Z" "two")))
+          5
+        (with-temp-buffer
+          (org-mode)
+          (insert "#+VIDIOT-GT_LIST: https://www.youtube.com/@x/videos :channel-id=UCx"
+                  " :scraped=2026-11-26T00:00:00Z\n"
+                  "| # | status | date | notes | type | duration | published | video | title |\n"
+                  "|---+--------+------+-------+------+----------+-----------+-------+-------|\n"
+                  "| 2 | w |  |  | video | 10:00 | 2026-11-25 | [[https://www.youtube.com/watch?v=v4][v4]] | four |\n"
+                  "| 1 |  |  | kept | video | 10:00 | 2026-11-01 | [[https://www.youtube.com/watch?v=v1][v1]] | one |\n")
+          (goto-char (point-min))
+          (vidiot-gt-update-at-point))))
+    (should-not warnings)))
 
 ;;; Fixture: a real org file's playlist section
 

@@ -361,6 +361,58 @@ NOT-NEW-P, which tells the videos that must not become new rows."
 
 ;;; Writing
 
+(defun vidiot-gt--refetch-shift (old-rows fetched-index)
+  "Return how far the rows of OLD-ROWS that were not fetched again moved.
+FETCHED-INDEX maps the ID of each fetched video to today's index.
+The oldest row fetched again tells: the index it had minus today's.
+A channel that removes old videos as it adds new ones keeps its
+total about the same, so without this shift the rows an earlier
+update wrote would keep indices above the newest videos.  Return 0
+when no row was fetched again."
+  (let ((moves (delq nil
+                     (mapcar (lambda (row)
+                               (let ((now (cdr (assoc (cdr (assoc 'video-id row)) fetched-index)))
+                                     (before (vidiot-gt--row-index-value row)))
+                                 (when (and now (< before most-positive-fixnum))
+                                   (cons before (- before (string-to-number now))))))
+                             old-rows))))
+    (if moves
+        (cdr (car (sort moves (lambda (a b) (< (car a) (car b))))))
+      0)))
+
+(defun vidiot-gt--index-changes (old-rows rows)
+  "Return the videos of ROWS whose index is not the one OLD-ROWS gave them.
+Each is (VIDEO-ID BEFORE AFTER), BEFORE and AFTER the index cells, in
+the order of ROWS (oldest first).  Videos that OLD-ROWS lacks are new,
+not changed."
+  (delq nil
+        (mapcar (lambda (row)
+                  (let* ((id (cdr (assoc 'video-id row)))
+                         (old (seq-find (lambda (o) (equal (cdr (assoc 'video-id o)) id))
+                                        old-rows))
+                         (before (and old (cdr (assoc 'index old))))
+                         (after (cdr (assoc 'index row))))
+                    (when (and old (not (equal before after)))
+                      (list id before after))))
+                rows)))
+
+(defun vidiot-gt--warn-index-changes (plan old-rows rows)
+  "Warn when ROWS, the new table of PLAN, renumbers videos of OLD-ROWS.
+The playlist lost or reordered videos since the last update, so the
+indices of rows that were not fetched again are estimates."
+  (let* ((changes (vidiot-gt--index-changes old-rows rows))
+         ;; Rows run oldest-first; name the newest, the table's top.
+         (example (car (last changes))))
+    (when changes
+      (display-warning
+       '(vidiot-gt renumbered)
+       (format "%s: the # of %d video%s already in the table changed (%s: %s -> %s); \
+the playlist lost or reordered videos, so the # of rows not fetched again \
+is an estimate (C-u fetches all)"
+               (vidiot-gt--plan-label plan)
+               (length changes) (if (= (length changes) 1) "" "s")
+               (nth 0 example) (nth 1 example) (nth 2 example))))))
+
 (defun vidiot-gt--final-rows (plan options old-rows fetched)
   "Return (ROWS SURVIVORS FRESH): the table after fetching FETCHED.
 PLAN and OPTIONS are as for `vidiot-gt--fetch-options'; OLD-ROWS is
@@ -393,16 +445,21 @@ the filters select, FRESH the rows added for new videos."
          ;; Today's index of every fetched video.  A playlist that
          ;; shrank (videos removed) gives lower indices than an earlier
          ;; update did, so rows fetched again take today's, or they
-         ;; would sort above newer videos.
+         ;; would sort above newer videos.  The rows not fetched again
+         ;; move as far as the oldest row that was.
          (fetched-index (mapcar (lambda (pair)
                                   (cons (cdr (assoc 'id (cdr pair)))
                                         (number-to-string (car pair))))
                                 indexed))
+         (shift (vidiot-gt--refetch-shift old-rows fetched-index))
          (renumbered (mapcar (lambda (row)
-                               (let ((now (cdr (assoc (cdr (assoc 'video-id row)) fetched-index))))
-                                 (if now
-                                     (vidiot-gt--with-source-cell row now)
-                                   row)))
+                               (let ((now (cdr (assoc (cdr (assoc 'video-id row)) fetched-index)))
+                                     (before (vidiot-gt--row-index-value row)))
+                                 (cond (now (vidiot-gt--with-source-cell row now))
+                                       ((and (/= shift 0) (< before most-positive-fixnum))
+                                        (vidiot-gt--with-source-cell
+                                         row (number-to-string (max 0 (- before shift)))))
+                                       (t row))))
                              old-rows))
          (kept-rows (when (plist-get plan :incremental)
                       (seq-filter (lambda (row)
@@ -421,8 +478,9 @@ the filters select, FRESH the rows added for new videos."
          (survivors (if newest
                         (last candidates newest)
                       candidates)))
+    ;; The annotated rows left out are kept as renumbered too.
     (list (if old-rows
-              (vidiot-gt--merge-rows old-rows survivors)
+              (vidiot-gt--merge-rows renumbered survivors)
             survivors)
           survivors
           fresh-rows)))
@@ -515,6 +573,7 @@ background version."
                          (plist-get options :skip-p)))
                (result (vidiot-gt--final-rows plan options (cdr table) fetched)))
           (vidiot-gt--write-update plan (car table) (car result))
+          (vidiot-gt--warn-index-changes plan (cdr table) (car result))
           (message "Updated playlist: %s"
                    (vidiot-gt--update-report plan (length (nth 1 result))
                                              (length (nth 2 result))))
@@ -621,6 +680,7 @@ the update are kept."
                (append (list :learned-channel-id (plist-get options :learned-channel-id))
                        plan)
                (car table) (car result))
+              (vidiot-gt--warn-index-changes plan (cdr table) (car result))
               (vidiot-gt--job-finish ov nil
                                      (vidiot-gt--update-report plan
                                                                (length (nth 1 result))

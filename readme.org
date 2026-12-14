@@ -220,6 +220,14 @@ The =#= column is the video's position in the playlist, counting from
 the oldest, 0.  Filters do not renumber: gaps in =#= are the videos
 you filtered out, and =:newest= gives the highest numbers.
 
+The numbers of the rows an ordinary update does not fetch again are an
+estimate.  Channels delete videos, or make them private, and every
+deletion lowers the number of each newer video.  A large channel can
+remove old videos about as fast as it adds new ones, so its count
+barely grows from one week to the next.  An ordinary update fetches
+only the newest videos, so it cannot see where the videos that are
+gone used to be; see [[*Ordinary and full updates]].
+
 ** Large channels
 
 =@CBCNews= has about 20,000 videos.  How you ask for one recurring
@@ -309,9 +317,11 @@ many, with =vidiot-gt-user-column-names= (see [[*Settings]]).
 - Your statuses and notes are never changed by an update.
 - A video you wrote something about stays in the table, even when it
   is no longer fetched: removed from the playlist, or left out by a
-  filter you changed.  It keeps its place and its =#=.  (Its =#= then
-  says where the video was when it was last fetched; if the playlist
-  changes, it can be off, or equal to another row's.)
+  filter you changed.  It keeps its place.  Its =#= is today's when
+  the update fetched it again; otherwise it moves with the rows around
+  it, and can be a little off (see [[*Ordinary and full updates]]).  A
+  video removed from the playlist keeps the =#= it last had, so it can
+  equal another row's.
 - A video you wrote nothing about goes when it is no longer fetched,
   so tightening a filter shortens the table.
 - vidiot-gt never removes a row for its status.  To get rid of a row,
@@ -350,6 +360,31 @@ An ordinary update fetches only what is newer than the last one
 - A playlist is not in date order, so all of it is fetched each time;
   only looking up the new videos' lengths is saved.
 - If the update fails, the table and =:scraped= stay as they were.
+
+*The numbers of the older rows are estimated.*  Videos might no longer
+exist: when a channel deletes videos, every newer video moves down a
+place, but an ordinary update fetches only the newest page or so.  It
+never sees the rows below that, so it cannot know where they are now.
+It fetches again the rows of the last day before =:scraped= (the
+margin), sees how far they moved, and moves every older row by the
+same amount.  That keeps the new videos above the old ones, so
+=:newest= keeps the newest videos.  But a deletion between two older
+rows is not noticed, so their numbers can be a little off.  A full
+update (=C-u=) numbers exactly every row it fetches; with =:newest= or
+=:since= it stops early too, and the rows it does not reach are moved
+the same way.
+
+When an update changes the =#= of rows already in the table, it warns
+in =*Warnings*=, naming the newest of them with its old and new
+number:
+
+#+begin_example
+Warning (vidiot-gt): @NFL: the # of 15 videos already in the table changed
+(79_H9Smw_rM: 8772 -> 8656); the playlist lost or reordered videos, so the #
+of rows not fetched again is an estimate (C-u fetches all)
+#+end_example
+
+To silence it, add =(vidiot-gt renumbered)= to =warning-suppress-types=.
 
 *Changed a filter to let more videos in?  Update with =C-u=.*  An
 ordinary update looks only at videos added since =:scraped=, so a
@@ -832,6 +867,16 @@ share:
   =%S= to the format, so the statuses are not lost.
 - =No subscription reader= :: see /Getting your subscriptions/ under
   [[*Subscriptions]].
+- The newest videos are missing, or =#= repeats or is out of date order :: a
+  table written by vidiot-gt 2.0.0 or earlier can hold older rows whose
+  numbers are too high, because the channel deleted videos since; with
+  =:newest=, those rows took the place of new videos.  An ordinary
+  update does not bring the missing videos back, since they are older
+  than =:scraped=.  To repair the table, replace =:newest=N= for one
+  full update with a =:since= a little older than the table's oldest
+  row (=:since=-30d=, say), update with =C-u=, then put =:newest= back.
+  The full update then fetches every row again and numbers it exactly.
+  See [[*Ordinary and full updates]].
 - Nothing happens on =C-c C-c= :: add the hook from
   [[*2. Install the package]], and check the buffer is in org-mode.
 - Emacs freezes for minutes in a file with many lists :: if you use

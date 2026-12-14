@@ -2,6 +2,21 @@
 
 * Unreleased
 
+- An ordinary update moves the =#= of the rows it does not fetch again
+  as far as the rows it does: a channel that deletes old videos as it
+  adds new ones no longer leaves older rows numbered above the new
+  videos, and =:newest= keeps the newest videos, not old rows with a
+  number from an earlier update.  Those numbers are an estimate, since
+  an ordinary update cannot see which older videos no longer exist.
+  Annotated rows left out by =:newest= or a filter move too, or take
+  today's =#= when they were fetched.  A table already missing new
+  videos this way needs a full update (=C-u=) that reaches its oldest
+  row: see /Troubleshooting/ in the manual.
+- An update that changes the =#= of rows already in the table warns
+  (type =(vidiot-gt renumbered)=, in =*Warnings*=): how many, and the
+  newest of them with its old and new number.  The channel lost or
+  reordered videos, so the numbers of rows not fetched again are an
+  estimate.  =warning-suppress-types= silences it.
 - The marker of an update under way is now at the start of the
   vidiot-gt line, in the face =vidiot-gt-working=, so a long line no
   longer hides it; a list waiting its turn shows =queued...=.  The

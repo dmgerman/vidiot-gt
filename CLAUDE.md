@@ -29,7 +29,7 @@ to push.
   channel, with a user `keyword` column and the latest upload from the
   channel's RSS feed; the list itself comes from
   `vidiot-gt-subscriptions-reader` (set by another package)
-- Keeps annotated rows that leave the fetch, with the index they had
+- Keeps annotated rows that leave the fetch (index renumbered or shifted)
 - Five directive filters: `:offset`, `:newest`, `:min-length`,
   `:since`, `:match`
 - Stops paginating early for `:newest` / `:since`, so a handful of
@@ -235,8 +235,18 @@ on the directive, the update is a refresh:
   before the cutoff (`not-new-p`).  Only new videos become rows; the
   old rows are the other candidates, filtered with
   `vidiot-gt--row-keep-p` (the video filters applied to row cells).
+  Old rows fetched again take today's index; the others move by
+  `vidiot-gt--refetch-shift` (the oldest refetched row's old index
+  minus today's, floored at 0 per row), since a channel that deletes
+  old videos keeps its total flat and stale indices would sort above
+  the new videos (bead emacs-416, @NFL/videos).  The shift misses a
+  deletion between two unfetched rows: their indices are an estimate.
   `:offset` and `:newest` then apply to the combined, index-sorted
   rows, and `vidiot-gt--merge-rows` keeps annotated rows as usual.
+  `vidiot-gt--warn-index-changes` (both writers, after the write)
+  calls `display-warning` with type `(vidiot-gt renumbered)` when a
+  row of the written table has another index than before
+  (`vidiot-gt--index-changes`, by video id; new videos do not count).
 - `skip-p`, passed down to `vidiot-gt--videos-from-items`, skips the
   duration lookup for videos that cannot become rows: not new, or
   failing `:match` / `:since`.  This applies to full scrapes too.
@@ -738,9 +748,10 @@ early.
 ### Changing merge behavior
 - `vidiot-gt--merge-rows` handles the logic for:
   - Preserving notes from old rows
-  - Keeping annotated rows that left the fetch, with the index they
-    already carried (fetched rows always win the index they were just
-    assigned; a preserved index can go stale or collide)
+  - Keeping annotated rows that left the fetch; `vidiot-gt--final-rows`
+    hands it the renumbered old rows (today's index when fetched,
+    otherwise shifted by `vidiot-gt--refetch-shift`), so such a row's
+    index is an estimate, and one removed from the playlist can collide
   - Dropping unannotated rows that left the fetch
   - Ordering the result by index via `vidiot-gt--sort-rows`
 - Legacy tables may hold an `NA` index from before indices were
