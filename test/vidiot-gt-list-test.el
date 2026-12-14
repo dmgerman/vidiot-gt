@@ -723,6 +723,59 @@ so an unrelated table further down was parsed, deleted, and replaced."
       (should (re-search-forward "PL_ONE :scraped=[^\n]*\n| # .*\n|-.*\n\\(| .*<40>.*\n\\)?| 1 .*\n| 0 .*\n" nil t))
       (should (re-search-forward "PL_TWO :scraped=[^\n]*\n| # .*\n|-.*\n\\(| .*<40>.*\n\\)?| 1 .*\n| 0 .*\n" nil t)))))
 
+;; A blank line is not a directive, and does not join two tables
+;; (bead emacs-y6m): `[[:space:]]' matches a newline, so a pattern
+;; starting with it could run on into the next line.
+
+(ert-deftest vidiot-gt-test/blank-line-above-directive-is-not-the-directive ()
+  "On a blank line above a directive, the update refuses and writes nothing."
+  (cl-letf (((symbol-function 'vidiot-gt--fetch-all-videos)
+             (lambda (&rest _) (error "Unexpected fetch"))))
+    (with-temp-buffer
+      (org-mode)
+      (insert "\n\n#+VIDIOT-GT_LIST: https://www.youtube.com/playlist?list=PL_TEST\n"
+              "| 0 | note | | 0:00 | 2020-01-01 | [[https://www.youtube.com/watch?v=v1][v1]] | t |\n")
+      (let ((before (buffer-string)))
+        (goto-char (point-min))
+        (should-error (vidiot-gt-update-at-point) :type 'user-error)
+        (should (equal (buffer-string) before))))))
+
+(ert-deftest vidiot-gt-test/ctrl-c-ctrl-c-declines-a-blank-line-above-a-directive ()
+  "On a blank line above a directive the hook leaves C-c C-c to Org."
+  (cl-letf (((symbol-function 'vidiot-gt--fetch-all-videos)
+             (lambda (&rest _) (error "Unexpected fetch"))))
+    (with-temp-buffer
+      (org-mode)
+      (insert "\n#+VIDIOT-GT_LIST: https://www.youtube.com/playlist?list=PL_TEST\n")
+      (goto-char (point-min))
+      (should-not (vidiot-gt-ctrl-c-ctrl-c)))))
+
+(ert-deftest vidiot-gt-test/directive-body-is-on-its-own-line ()
+  "A directive with nothing after the colon does not take the next line."
+  (with-temp-buffer
+    (org-mode)
+    (insert "#+VIDIOT-GT_LIST:\nhttps://www.youtube.com/playlist?list=PL_TEST\n")
+    (goto-char (point-min))
+    (should-not (looking-at (vidiot-gt--directive-regexp)))))
+
+(ert-deftest vidiot-gt-test/update-leaves-the-table-after-a-blank-line ()
+  "A table of the user's after a blank line is not part of the list's table."
+  (cl-letf (((symbol-function 'vidiot-gt--fetch-all-videos)
+             (lambda (_id &rest _)
+               (vidiot-gt-test--fetch-result
+                (vidiot-gt-test--fake-videos
+                 '(("v1" "2026-01-01" "fresh")))))))
+    (with-temp-buffer
+      (org-mode)
+      (insert "#+VIDIOT-GT_LIST: https://www.youtube.com/playlist?list=PL_TEST\n"
+              "| 0 | note | | 0:00 | 2020-01-01 | [[https://www.youtube.com/watch?v=v1][v1]] | stale |\n"
+              "\n"
+              "| mine | keep me |\n")
+      (goto-char (point-min))
+      (vidiot-gt-update-at-point)
+      (should (string-match-p "\n\n| mine | keep me |\n\\'" (buffer-string)))
+      (should (equal (cdr (assoc 'title (car (vidiot-gt-test--parsed-rows)))) "fresh")))))
+
 ;;; :newest filter
 
 (ert-deftest vidiot-gt-test/newest-keeps-last-n ()

@@ -2,6 +2,12 @@
 
 * Unreleased
 
+- A blank line above a list, summary or subscriptions line is no
+  longer taken for it: an update started there wrote a second, new
+  table above the directive and left the real one as it was, and
+  =C-c C-c= there fetched instead of leaving the key to Org.  A table
+  of your own after a blank line below a list's table is no longer
+  taken as part of it and overwritten by the update.
 - An ordinary update moves the =#= of the rows it does not fetch again
   as far as the rows it does: a channel that deletes old videos as it
   adds new ones no longer leaves older rows numbered above the new

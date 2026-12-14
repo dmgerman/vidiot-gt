@@ -93,7 +93,7 @@ refresh the summary's lists first."
 
 (defun vidiot-gt--any-directive-pattern ()
   "Return the regexp matching the start of any vidiot-gt directive line."
-  (concat "^[[:space:]]*\\(?:" (regexp-quote vidiot-gt-directive)
+  (concat "^[ \t]*\\(?:" (regexp-quote vidiot-gt-directive)
           "\\|" (regexp-quote vidiot-gt-summary-directive)
           "\\|" (regexp-quote vidiot-gt-subscriptions-directive) "\\):"))
 

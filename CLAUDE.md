@@ -712,6 +712,9 @@ separate batch process and leaves the live session on old definitions.
 - All internal functions prefixed with `vidiot-gt--`
 - Uses alists for data structures (functional style)
 - Avoids mutation where possible (see parent CLAUDE.md)
+- Regexps matched in the buffer allow indentation with `[ \t]`, never
+  `[[:space:]]` or `\\s-`: those match a newline, so `^[[:space:]]*X`
+  on a blank line matches X on the next line (bead emacs-y6m)
 
 ## Common Tasks
 

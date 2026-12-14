@@ -85,8 +85,8 @@ successful update.")
 
 (defun vidiot-gt--directive-regexp ()
   "Return the regexp matching a directive line; group 1 is its body."
-  (concat "^[[:space:]]*" (regexp-quote vidiot-gt-directive)
-          ":[[:space:]]+\\(.+\\)$"))
+  (concat "^[ \t]*" (regexp-quote vidiot-gt-directive)
+          ":[ \t]+\\(.+\\)$"))
 
 (defun vidiot-gt--url-token-p (token)
   "Return non-nil when TOKEN is a URL with no unconsumed text attached.
@@ -696,7 +696,7 @@ jobs are queued, with their batch, and makes a job that waits for it
 \(see `vidiot-gt--batch-advance'); otherwise it is called with nil
 after the lists are updated, and does its work then.  Summaries are
 rebuilt so (see `vidiot-gt--summary-finisher')."
-  (let ((pattern (concat "^[[:space:]]*"
+  (let ((pattern (concat "^[ \t]*"
                          (regexp-quote vidiot-gt-directive)
                          ":")))
     (if (vidiot-gt--async-p)

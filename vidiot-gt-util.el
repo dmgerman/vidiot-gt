@@ -501,13 +501,13 @@ down the file and delete it."
     (beginning-of-line)
     ;; Step over blank lines only.
     (while (and (not (eobp))
-                (looking-at "^[[:space:]]*$"))
+                (looking-at "^[ \t]*$"))
       (forward-line 1))
-    (when (looking-at "^[[:space:]]*|")
+    (when (looking-at "^[ \t]*|")
       (let ((start (point)))
         ;; Find end of table
         (while (and (not (eobp))
-                    (looking-at "^[[:space:]]*|"))
+                    (looking-at "^[ \t]*|"))
           (forward-line 1))
         (cons start (point))))))
 
@@ -856,7 +856,7 @@ row afterwards, or failing that the same cell."
 
 (defun vidiot-gt--row-regexp (id)
   "Return the regexp matching a table row whose link is to video ID."
-  (format "^[[:space:]]*|.*v=%s\\]" (regexp-quote id)))
+  (format "^[ \t]*|.*v=%s\\]" (regexp-quote id)))
 
 (defun vidiot-gt--anchor-position (anchor)
   "Return the position ANCHOR (see `vidiot-gt--row-anchor') now denotes, or nil."
@@ -927,7 +927,7 @@ were on.  A table with width cookies is then shown narrowed."
 
 (defun vidiot-gt--line-regexp (directive)
   "Return the regexp matching a DIRECTIVE line; group 1 is its body."
-  (concat "^[[:space:]]*" (regexp-quote directive) ":\\(.*\\)$"))
+  (concat "^[ \t]*" (regexp-quote directive) ":\\(.*\\)$"))
 
 (defun vidiot-gt--param-value-regexp (type)
   "Return the regexp matching the value of a parameter of TYPE.
